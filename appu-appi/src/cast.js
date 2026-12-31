@@ -81,9 +81,9 @@ function faceGeo(who) { // a thin mask in front of the head; its picture is move
 
 // ---------- bodies, sitting at the wheel
 const HANDS = [[0.15, 0.62, 0.46]];
-function arms(k, sleeve, hand, bare) { const [x, y, z] = HANDS[0]; k.both(horn([[0.21, 0.72, -0.12], [0.34, 0.6, 0.1], [x + 0.05, y + 0.01, z - 0.06]], bare ? 0.062 : 0.088, bare ? 0.055 : 0.075, 8, 9), bare || sleeve, { p: [0, 0, 0] }).both(ball(0.075, 12), hand, { p: [x, y, z] }); if (bare) k.both(horn([[0.17, 0.75, -0.13], [0.28, 0.66, 0], [0.3, 0.62, 0.05]], 0.1, 0.095, 5, 9), sleeve, { p: [0, 0, 0] }); }
-function body(who) {
-  const k = new Kit(), { color } = CAST[who];
+function reach(k, sleeve, hand, bare) { const [x, y, z] = HANDS[0]; k.both(horn([[0.21, 0.72, -0.12], [0.34, 0.6, 0.1], [x + 0.05, y + 0.01, z - 0.06]], bare ? 0.062 : 0.088, bare ? 0.055 : 0.075, 8, 9), bare || sleeve, { p: [0, 0, 0] }).both(ball(0.075, 12), hand, { p: [x, y, z] }); if (bare) k.both(horn([[0.17, 0.75, -0.13], [0.28, 0.66, 0], [0.3, 0.62, 0.05]], 0.1, 0.095, 5, 9), sleeve, { p: [0, 0, 0] }); }
+function body(who, sit = true) {
+  const arms = sit ? reach : () => {}, k = new Kit(), { color } = CAST[who];
   if (who === 0) {
     const B = '#0f62e0'; k.add(ball(0.27, 22), B, { p: [0, 0.58, -0.16], s: [1, 1.15, 0.85], to: '#2b86ff' }).add(ring(0.19, 0.075, 20, 9), '#1a74f2', { p: [0, 0.83, -0.17], r: [1.35, 0, 0] }).both(horn([[0.06, 0.8, 0.05], [0.07, 0.68, 0.09], [0.06, 0.58, 0.085]], 0.013, 0.013, 5, 5), '#ffffff', { p: [0, 0, 0] }); arms(k, B, SKIN);
     k.add(box(0.4, 0.44, 0.2, 0.07), '#ffc21c', { p: [0, 0.6, -0.46] }).add(box(0.42, 0.07, 0.21, 0.03), NAVY, { p: [0, 0.76, -0.46] }).add(box(0.3, 0.22, 0.08, 0.04), '#1d4f91', { p: [0, 0.52, -0.57] }).add(ring(0.06, 0.018, 12, 6), NAVY, { p: [0, 0.85, -0.44] }).both(horn([[0.14, 0.8, -0.38], [0.19, 0.83, -0.12], [0.18, 0.64, 0.06], [0.19, 0.46, -0.05]], 0.03, 0.03, 9, 6), '#ffc21c', { p: [0, 0, 0] });
@@ -119,13 +119,45 @@ function kart(who) {
 function wheel(who, r, w) { const k = new Kit(), t = [0, 0, Math.PI / 2]; k.add(rod(r, r, w, 22), '#262a33', { r: t }).add(ring(r - 0.035, 0.05, 22, 8), '#333845', { p: [w / 2 - 0.02, 0, 0], r: [0, SIDE, 0] }).add(ring(r - 0.035, 0.05, 22, 8), '#333845', { p: [-w / 2 + 0.02, 0, 0], r: [0, SIDE, 0] }).add(rod(r * 0.56, r * 0.56, w + 0.04, 16), CAST[who].trim, { r: t }).add(rod(r * 0.2, r * 0.2, w + 0.08, 10), CAST[who].color, { r: t }); for (let i = 0; i < 5; i++) k.add(box(w + 0.05, r * 0.42, 0.045), CAST[who].dark, { r: [i * 1.2566, 0, 0], p: [0, Math.cos(i * 1.2566) * r * 0.33, Math.sin(i * 1.2566) * r * 0.33] }); return k.geometry(); }
 const SIDE = Math.PI / 2;
 
+const into = (geo, mat, g) => { const m = new THREE.Mesh(geo, mat); m.castShadow = fine; g.add(m); return m; };
+function addHead(who, man, y, z) { // the head and its changing face
+  const hd = new THREE.Group(); hd.position.set(0, y, z); hd.scale.setScalar(1.06); man.add(hd); into(head(who), mats.soft, hd);
+  const tex = faceMap(who), face = into(faceGeo(who), mats.map(tex, { transparent: true, roughness: 0.45, depthWrite: false }), hd); face.castShadow = false; face.renderOrder = 2;
+  let was = 'happy'; const mood = (m) => { if (m === was) return; was = m; const i = MOODS.indexOf(m); tex.offset.set((i % 3) / 3, i < 3 ? 0 : -0.5); }; return { hd, mood };
+}
+// Sitting with both hands in front: in a kart or a plane
+export function sitter(who) { const man = new THREE.Group(); into(body(who), mats.soft, man); const { hd, mood } = addHead(who, man, 1.18, -0.12); return { man, head: hd, mood }; }
+
 export function racer(who) {
-  const g = new THREE.Group(), tip = new THREE.Group(), man = new THREE.Group(), mesh = (geo, mat, into) => { const m = new THREE.Mesh(geo, mat); m.castShadow = fine; into.add(m); return m; };
-  g.add(tip); mesh(kart(who), mats.shiny, tip); tip.add(man); mesh(body(who), mats.soft, man);
-  const hd = new THREE.Group(); hd.position.set(0, 1.18, -0.12); hd.scale.setScalar(1.06); man.add(hd); mesh(head(who), mats.soft, hd);
-  const tex = faceMap(who), face = mesh(faceGeo(who), mats.map(tex, { transparent: true, roughness: 0.45, depthWrite: false }), hd); face.castShadow = false; face.renderOrder = 2;
-  const front = wheel(who, 0.23, 0.2), rear = wheel(who, 0.29, 0.26), wheels = [[0.53, 0.23, 0.62, front], [-0.53, 0.23, 0.62, front], [0.55, 0.29, -0.68, rear], [-0.55, 0.29, -0.68, rear]].map(([x, y, z, q], i) => { const h = new THREE.Group(); h.position.set(x, y, z); g.add(h); const m = mesh(q, mats.shiny, h); m.steers = i < 2; m.r = y; m.holder = h; return m; });
-  let was = 'happy'; const mood = (m) => { if (m === was) return; was = m; const i = MOODS.indexOf(m); tex.offset.set((i % 3) / 3, i < 3 ? 0 : -0.5); };
-  const bubble = new THREE.Mesh(ball(1.25, 24), new THREE.MeshBasicMaterial({ color: '#7fe3ff', transparent: true, opacity: 0.28, depthWrite: false, blending: THREE.AdditiveBlending })); bubble.position.y = 0.75; bubble.visible = false; g.add(bubble);
+  const g = new THREE.Group(), tip = new THREE.Group(), { man, head: hd, mood } = sitter(who); g.add(tip); into(kart(who), mats.shiny, tip); tip.add(man);
+  const front = wheel(who, 0.23, 0.2), rear = wheel(who, 0.29, 0.26), wheels = [[0.53, 0.23, 0.62, front], [-0.53, 0.23, 0.62, front], [0.55, 0.29, -0.68, rear], [-0.55, 0.29, -0.68, rear]].map(([x, y, z, q], i) => { const h = new THREE.Group(); h.position.set(x, y, z); g.add(h); const m = into(q, mats.shiny, h); m.steers = i < 2; m.r = y; m.holder = h; return m; });
+  const bubble = shell(1.25); bubble.position.y = 0.75; g.add(bubble);
   return Object.assign(g, { tip, man, head: hd, wheels, mood, bubble, who });
+}
+export function shell(r) { const b = new THREE.Mesh(ball(r, 24), new THREE.MeshBasicMaterial({ color: '#7fe3ff', transparent: true, opacity: 0.28, depthWrite: false, blending: THREE.AdditiveBlending })); b.visible = false; return b; }
+
+// Standing on two legs, for walking and jumping. The feet are at 0, the hair ends at about 1.8.
+export function walker(who) {
+  const g = new THREE.Group(), man = new THREE.Group(), boy = who === 0; g.add(man); into(body(who, false), mats.soft, man); man.position.set(0, 0.12, 0.16); const { hd, mood } = addHead(who, man, 1.18, -0.12);
+  const limb = (geo, x, y, z) => { const h = new THREE.Group(); h.position.set(x, y, z); g.add(h); into(geo, mats.soft, h); return h; };
+  const leg = () => { const k = new Kit(), cloth = boy ? '#2f4766' : '#3f84de', shoe = boy ? '#1673f0' : '#ff4f9a'; k.add(horn([[0, 0.05, 0], [0, -0.16, 0.01], [0, -0.32, 0]], 0.118, 0.105, 5, 10), cloth).add(ring(0.1, 0.03, 14, 7), boy ? '#4a6890' : '#86b8f2', { p: [0, -0.3, 0], r: [Math.PI / 2, 0, 0] }).add(ball(0.12, 14), shoe, { p: [0, -0.39, 0.05], s: [0.95, 0.68, 1.45] }).add(ball(0.09, 12), '#ffffff', { p: [0, -0.4, 0.15], s: [1.02, 0.6, 0.9] }).add(box(0.21, 0.045, 0.33, 0.02), '#ffffff', { p: [0, -0.455, 0.05] }); return k.geometry(); };
+  const arm = (s) => { const k = new Kit(), P = [[0, 0, 0], [s * 0.09, -0.14, 0.02], [s * 0.1, -0.29, 0.07]]; if (boy) k.add(horn(P, 0.092, 0.075, 7, 9), '#0f62e0'); else k.add(horn(P, 0.066, 0.055, 7, 9), SKIN).add(horn([[0, 0.01, 0], [s * 0.05, -0.07, 0.01], [s * 0.07, -0.13, 0.02]], 0.1, 0.095, 5, 9), '#ff62ad'); k.add(ball(0.078, 12), SKIN, { p: [s * 0.1, -0.34, 0.09] }); return k.geometry(); };
+  const legs = [limb(leg(), 0.115, 0.47, 0.01), limb(leg(), -0.115, 0.47, 0.01)], arms = [limb(arm(1), 0.22, 0.87, 0.02), limb(arm(-1), -0.22, 0.87, 0.02)]; let ph = 0;
+  // speed in m/s, up: -1 falls, 0 stands on something, 1 rises, joy: arms up
+  const move = (dt, speed, up, joy) => { ph += dt * (4 + speed * 1.5); const w = Math.min(1, speed / 4), q = Math.min(1, dt * 14), s = Math.sin(ph) * w, to = (o, ax, v) => { o.rotation[ax] += (v - o.rotation[ax]) * q; }; if (up) { to(legs[0], 'x', -0.7); to(legs[1], 'x', 0.5); for (const i of [0, 1]) { to(arms[i], 'x', -0.4); to(arms[i], 'z', (i ? -1 : 1) * (up > 0 ? 2.3 : 1.7)); } } else { to(legs[0], 'x', s * 0.95); to(legs[1], 'x', -s * 0.95); for (const i of [0, 1]) { to(arms[i], 'x', joy ? 0 : (i ? 1 : -1) * s * 0.9); to(arms[i], 'z', joy ? (i ? -1 : 1) * (2.4 + Math.sin(ph * 2) * 0.3) : 0); } } man.position.y = 0.12 + (up ? 0 : Math.abs(Math.cos(ph)) * 0.045 * w); hd.rotation.z = up ? 0 : s * 0.05; };
+  const bubble = shell(1.15); bubble.position.y = 0.9; g.add(bubble); return Object.assign(g, { man, head: hd, legs, arms, mood, move, bubble, who });
+}
+
+// A small open plane with a propeller; the nose is at +z
+export function plane(who, guest = null) {
+  const g = new THREE.Group(), k = new Kit(), { color, trim, dark } = CAST[who], G = '#3a4152', L = '#dfe6ee';
+  k.add(ball(0.62, 26), color, { p: [0, 0.3, 0.25], s: [0.92, 0.82, 1.85] }).add(horn([[0, 0.32, -0.3], [0, 0.4, -1.2], [0, 0.55, -1.95]], 0.46, 0.13, 8, 14), color).add(ball(0.42, 22), trim, { p: [0, 0.32, 1.12], s: [1, 0.95, 0.62] }).add(ring(0.4, 0.05, 22, 8), dark, { p: [0, 0.32, 1.02] });
+  k.add(box(4.1, 0.11, 0.86, 0.05), color, { p: [0, 0.16, 0.42] }).both(box(0.5, 0.125, 0.88, 0.05), trim, { p: [1.82, 0.16, 0.42] }).both(ball(0.1, 10), '#fffbe0', { p: [2.06, 0.16, 0.42] }).both(box(0.2, 0.122, 0.87), '#ffffff', { p: [1.05, 0.16, 0.42] });
+  k.add(box(1.5, 0.08, 0.46, 0.03), color, { p: [0, 0.58, -1.86] }).add(box(0.09, 0.72, 0.52, 0.04), trim, { p: [0, 0.9, -1.92], r: [-0.25, 0, 0] }).both(rod(0.035, 0.035, 0.5, 6), G, { p: [0.4, -0.2, 0.5], r: [0, 0, 0.35] }).both(rod(0.2, 0.2, 0.13, 16), '#262a33', { p: [0.52, -0.42, 0.5], r: [0, 0, SIDE] }).both(rod(0.09, 0.09, 0.15, 10), trim, { p: [0.52, -0.42, 0.5], r: [0, 0, SIDE] });
+  k.add(ring(0.36, 0.055, 22, 8), dark, { p: [0, 0.74, 0.0], r: [SIDE, 0, 0] }).add(ball(0.33, 18), '#c9efff', { p: [0, 0.76, 0.5], s: [1, 0.85, 0.35], r: [-0.5, 0, 0] }).add(ball(0.13, 12), '#ff3b30', { p: [0, 0.32, 1.44], s: [1, 1, 1.3] }); if (guest !== null) k.add(ring(0.34, 0.055, 22, 8), dark, { p: [0, 0.72, -0.85], r: [SIDE, 0, 0] });
+  k.both(ball(0.1, 12), '#ffffff', { p: [0.2, 0.52, 1.3] }).both(ball(0.055, 10), '#17264d', { p: [0.21, 0.53, 1.385] }); // friendly eyes
+  into(k.geometry(), mats.shiny, g); const p = new Kit(); for (let i = 0; i < 3; i++) p.add(box(0.13, 0.72, 0.035, 0.02), L, { p: [Math.sin(i * 2.094) * 0.38, Math.cos(i * 2.094) * 0.38, 0], r: [0.0, 0.3, -i * 2.094] }); const prop = into(p.geometry(), mats.shiny, g); prop.position.set(0, 0.32, 1.46);
+  // with a guest the pilot sits behind, so that you see the one you chose
+  const a = sitter(guest ?? who); a.man.position.set(0, 0.22, 0.02); a.man.scale.setScalar(0.92); g.add(a.man); let b = null; if (guest !== null) { b = sitter(who); b.man.position.set(0, 0.2, -0.84); b.man.scale.setScalar(0.88); g.add(b.man); }
+  const bubble = shell(1.9); bubble.position.y = 0.6; g.add(bubble); return Object.assign(g, { prop, a, b, mood: (m) => { a.mood(m); b?.mood(m === 'angry' ? 'surprised' : m); }, bubble, who });
 }

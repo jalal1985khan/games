@@ -1,0 +1,26 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { LEVELS } from '../src/adv-levels.js';
+import { Adventure } from '../src/adv-rules.js';
+
+const DT = 1 / 60, MOVES = [{ x: 1 }, { x: 1, jump: 1, hold: 1 }, { x: 0 }, { x: -1 }, { x: -1, jump: 1, hold: 1 }, { x: 0, jump: 1, hold: 1 }, { x: 1, jump: 1 }];
+const keep = (g) => { const m = g.men[0]; return { m: { ...m, on: m.on ? g.movers.indexOf(m.on) : -1 }, t: g.t, open: g.open, door: g.door, bridge: g.bridge, rung: g.rung, key: g.key, home: [...g.home], over: g.over, endT: g.endT, got: g.got, fruit: g.fruit, items: g.items.map((o) => o.gone), foes: g.foes.map((o) => [o.gone, o.x]), movers: g.movers.map((o) => [o.x, o.y]), bells: g.bells.map((o) => [o.on, !!o.in]), down: g.button?.down, flags: g.flags.map((o) => o.on) }; };
+const load = (g, s) => { const m = g.men[0]; for (const k of ['t', 'open', 'door', 'bridge', 'rung', 'key', 'over', 'endT', 'got', 'fruit']) g[k] = s[k]; g.home = [...s.home]; Object.assign(m, s.m); m.on = s.m.on < 0 ? null : g.movers[s.m.on]; g.items.forEach((o, i) => { o.gone = s.items[i]; }); g.foes.forEach((o, i) => { [o.gone, o.x] = s.foes[i]; }); g.movers.forEach((o, i) => { [o.x, o.y] = s.movers[i]; }); g.bells.forEach((o, i) => { [o.on] = s.bells[i]; o.in = s.bells[i][1] ? m : null; }); if (g.button) g.button.down = s.down; g.flags.forEach((o, i) => { o.on = s.flags[i]; }); };
+// Looks for a way from here to `done`, trying the most promising places first. Uses the real rules of the game.
+function solve(g, done, score) {
+  const seen = new Set(), heap = [[]], buckets = new Map(); let n = 0; void heap; const push = (s) => { const k = Math.round(score(g)); if (!buckets.has(k)) buckets.set(k, []); buckets.get(k).push(s); }; push(keep(g));
+  while (buckets.size && n++ < 60000) { const k = Math.max(...buckets.keys()), b = buckets.get(k), s = b.shift(); if (!b.length) buckets.delete(k);
+    for (const a of MOVES) { load(g, s); let end = false; for (let i = 0; i < 9 && !end; i++) { g.step(DT, [i ? { ...a, jump: 0 } : a]); end = done(g); } g.events.length = 0; if (end) return true; const m = g.men[0]; if (m.lost) continue; const id = `${Math.round(m.x * 2)},${Math.round(m.y * 2)},${Math.round(m.vy / 7)},${m.ground ? 1 : 0},${g.open},${g.door},${g.key},${g.rung},${g.movers.length ? Math.floor((g.t % 7) * 1.5) : 0},${g.bells.map((q) => (q.in ? 1 : 0)).join('')}`; if (seen.has(id)) continue; seen.add(id); push(keep(g)); } }
+  return false;
+}
+LEVELS.forEach((L, i) => {
+  test(`${L.name}: can be finished, and every star can be reached`, () => {
+    const g = new Adventure(i); assert.equal(g.map.stars, 3); assert.ok(g.goal && g.goal.x > 100, `goal ${g.goal?.x}`);
+    // go from one point of interest to the next, as a child would
+    const stops = [...g.items.filter((o) => o.kind === 'star' || o.kind === 'key').map((o) => ({ x: o.x, y: o.y, what: `${o.kind} at ${o.x}`, ok: () => o.gone })), ...(g.button ? [{ x: g.button.x, y: g.button.y, what: 'button', ok: () => g.open }] : []), ...(g.bells.length ? [...g.order].map((c, q) => { const b = g.bells.find((e) => e.c === c); return { x: b.x, y: b.y, at: g.bells[1].x + q * 0.01, what: `bell ${c}`, ok: () => g.rung > q || g.bridge }; }) : []), { x: g.goal.x, y: 3, at: 1e4, what: 'goal', ok: () => g.men[0].done }].sort((a, b) => (a.at ?? a.x) - (b.at ?? b.x));
+    for (const s of stops) { if (s.ok()) continue; assert.ok(solve(g, s.ok, (q) => -Math.abs(q.men[0].x - s.x) * 1.5 - Math.abs(q.men[0].y - s.y)), `${s.what} cannot be reached; stood at ${g.men[0].x.toFixed(1)}, ${g.men[0].y.toFixed(1)}`); }
+  });
+});
+test('nothing breaks, whatever two children press', () => { for (let i = 0; i < 6; i++) { const g = new Adventure(i, [0, 1]); let r = i + 1; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647, a = [{}, {}]; for (let n = 0; n < 60 * 90; n++) { if (n % 20 === 0) for (const q of [0, 1]) a[q] = { x: rnd() < 0.7 ? 1 : rnd() < 0.5 ? -1 : 0, jump: rnd() < 0.6, hold: rnd() < 0.8 }; g.step(DT, a); for (const m of g.men) { assert.ok(Number.isFinite(m.x + m.y + m.vx + m.vy)); assert.ok(m.x > 0 && m.x < g.w, `x ${m.x}`); assert.ok(m.lost || m.done || !g.blocked(m.x, m.y + 0.05), `level ${i} stuck in a wall at ${m.x} ${m.y}`); } } } });
+test('water brings you back to the flag, a hedgehog costs fruit, a snail does not', () => { const g = new Adventure(0), m = g.men[0]; m.fruit = g.fruit = 5; g.home = [23, 3]; m.x = 18.5; m.y = 0.5; m.ground = false; for (let i = 0; i < 90; i++) g.step(DT); assert.ok(Math.abs(m.x - 23) < 1 && m.y >= 3); const f = g.foes.find((q) => q.kind === 'hog'); m.safe = 0; m.x = f.x; m.y = 3; g.step(DT); assert.equal(m.fruit, 2); const s = g.foes.find((q) => q.kind === 'snail'); m.x = s.x; m.y = 4; m.vy = -5; m.ouch = 0; for (let i = 0; i < 20; i++) g.step(DT); assert.ok(s.gone); });
+test('bells in the wrong order start again', () => { const g = new Adventure(2), m = g.men[0], ring = (c) => { const b = g.bells.find((q) => q.c === c); m.x = b.x; m.y = b.y - 0.75; m.vy = 0; g.touch(m, 0); m.y = 30; g.touch(m, 0); }; ring(g.order[0]); assert.equal(g.rung, 1); ring(g.order[2]); assert.equal(g.rung, 0); for (const c of g.order) ring(c); assert.ok(g.bridge); });
