@@ -52,27 +52,20 @@ export const mats = {
   solid: bent(new THREE.MeshLambertMaterial({ vertexColors: true })),
   both: bent(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })),
   glow: bent(new THREE.MeshBasicMaterial({ vertexColors: true })),
+  shiny: bent(new THREE.MeshPhongMaterial({ vertexColors: true, specular: '#6a6a62', shininess: 50 })), // the player's auto on TVs
+  pane: bent(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false })),
   zone: bent(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.45, depthWrite: false })),
   shade: bent(new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.3, depthWrite: false })),
   sign: null, back: null, land: null, cast: null, ray: null,
 };
 export function makeFine(m) { fine = true; const pic = m.map; mats.picture = pic; delete m.map; Object.assign(mats, m); }
-const picture = (tex) => (fine ? mats.picture(tex) : bent(new THREE.MeshLambertMaterial({ map: tex })));
+export const picture = (tex) => (fine ? mats.picture(tex) : bent(new THREE.MeshLambertMaterial({ map: tex })));
 // Flat pictures need the same data as the other models, for the mirror image in the road
-export const dressed = (g, color) => (fine ? small(dress(g, color)) : dress(g, color));
+export const dressed = (g, color, name) => (fine ? small(dress(g, color, name)) : dress(g, color, name));
 function dress(g, color, name = 'paint') { const n = g.attributes.position.count, c = new THREE.Color(color), a = new Float32Array(n * 3), f = new Float32Array(n * 4), T = SURF[name]; for (let i = 0; i < n; i++) { c.toArray(a, i * 3); f.set([T[0], T[2], T[3], T[4]], i * 4); } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.setAttribute('surf', new THREE.BufferAttribute(f, 4)); return g; }
 export function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
 
-const YEL = '#f7b90f', GRN = '#12803f', DARK = '#1c1e22';
-function wheel(r = 0.3, w = 0.16) {
-  const k = new Kit(), side = Math.PI / 2;
-  if (!fine) { k.add(new THREE.CylinderGeometry(r, r, w, 16), '#17181a', 0, 0, 0, 0, 0, side).add(new THREE.CylinderGeometry(r * 0.55, r * 0.55, w + 0.02, 10), '#c9ccd0', 0, 0, 0, 0, 0, side); for (let i = 0; i < 3; i++) k.box(0, 0, 0, w + 0.03, r * 0.9, 0.05, '#7c8086', (i * Math.PI) / 3); return k.geo(); }
-  k.on('rubber').add(new THREE.CylinderGeometry(r, r, w * 0.72, 24), '#1b1b1d', 0, 0, 0, 0, 0, side); for (const s of [-1, 1]) k.add(new THREE.TorusGeometry(r - 0.04, 0.042, 6, 24), '#202022', s * w * 0.36, 0, 0, 0, side);
-  for (let i = 0; i < 16; i++) { const a = (i / 16) * 6.2832; k.box(0, Math.cos(a) * r, Math.sin(a) * r, w * 0.75, 0.016, 0.045, '#101012', a); }
-  k.on('metal').add(new THREE.CylinderGeometry(r * 0.6, r * 0.6, w * 0.8, 18), '#c4c8cc', 0, 0, 0, 0, 0, side).add(new THREE.CylinderGeometry(r * 0.2, r * 0.24, w + 0.05, 10), '#8d9298', 0, 0, 0, 0, 0, side); for (let i = 0; i < 5; i++) { const a = i * 1.2566; k.add(new THREE.CylinderGeometry(0.018, 0.018, w + 0.03, 6), '#4b4f55', 0, Math.cos(a) * r * 0.38, Math.sin(a) * r * 0.38, 0, 0, side); }
-  return k.geo();
-}
-function person(k, x, y, z, shirt, { sit = false, skin = '#9a6238', hair = '#18120e', wave = false, legs = '#2b3348', seg = 12 } = {}) {
+export function person(k, x, y, z, shirt, { sit = false, skin = '#9a6238', hair = '#18120e', wave = false, legs = '#2b3348', seg = 12, face = false } = {}) {
   const q = fine ? seg : 9; k.on('cloth');
   if (sit) k.box(x, y + 0.1, z - 0.2, 0.36, 0.16, 0.46, legs); else for (const s of [-1, 1]) if (fine) k.rod([x + s * 0.09, y + 0.05, z], [x + s * 0.11, y - 0.78, z], 0.06, legs, 0.095, 7); else k.box(x + s * 0.1, y - 0.42, z, 0.14, 0.84, 0.17, legs);
   k.ball(x, y + 0.36, z, 0.25, shirt, 0.95, 1.35, 0.7, q).on('skin').ball(x, y + 0.87, z, 0.155, skin, 1, 1.12, 1, q).ball(x, y + 0.93, z + 0.025, 0.163, hair, 1.02, 0.95, 1, q);
@@ -80,53 +73,9 @@ function person(k, x, y, z, shirt, { sit = false, skin = '#9a6238', hair = '#181
   for (const s of [-1, 1]) if (wave && s > 0) k.rod([x + 0.22, y + 0.55, z], [x + 0.42, y + 1.1, z], 0.055, skin); else {
     const b = [x + s * 0.27, y + 0.18, z - (sit ? 0.42 : 0.04)]; if (!fine) { k.rod([x + s * 0.24, y + 0.55, z], b, 0.055, sit ? shirt : skin); continue; }
     const e = sit ? [x + s * 0.31, y + 0.3, z - 0.16] : [x + s * 0.28, y + 0.3, z]; k.on('cloth').rod([x + s * 0.2, y + 0.56, z], e, 0.06, shirt).on('skin').rod(e, sit ? [x + s * 0.24, y + 0.47, z - 0.46] : [x + s * 0.27, y + 0.03, z - 0.05], 0.045, skin); }
+  if (face) { for (const s of [-1, 1]) k.on('skin').ball(x + s * 0.055, y + 0.89, z - 0.142, 0.022, '#f4f1ea', 1, 1, 0.6, 7).ball(x + s * 0.055, y + 0.89, z - 0.154, 0.012, '#17120f', 1, 1, 0.6, 6); k.ball(x, y + 0.85, z - 0.155, 0.022, skin, 1, 1.2, 1, 6).on('cloth').box(x, y + 0.81, z - 0.147, 0.1, 0.022, 0.03, hair); }
   return k.on('paint');
 }
-// The small parts of the auto: most are at the back, which is what the player looks at
-function trim(k) {
-  const CH = '#dfe3e6', side = Math.PI / 2;
-  k.on('cloth'); for (const z of [-0.3, 0.1, 0.5, 0.88]) k.rod([-0.66, 1.915, z], [0.66, 1.915, z], 0.018, '#e0a106'); // ribs under the canvas roof
-  for (const s of [-1, 1]) {
-    k.on('cloth').rod([s * 0.655, 1.9, -0.36], [s * 0.655, 1.9, 0.96], 0.022, '#1c1e22').rod([s * 0.66, 1.0, 1.0], [s * 0.66, 1.68, 1.0], 0.02, '#1c1e22');
-    k.on('chrome').rod([s * 0.68, 0.72, -0.3], [s * 0.68, 0.72, 0.8], 0.018, CH).rod([s * 0.665, 1.03, -1.0], [s * 0.665, 1.03, 1.05], 0.014, CH);
-    k.on('body').add(new THREE.TorusGeometry(0.34, 0.045, 6, 14, Math.PI), '#0d6331', s * 0.655, 0.32, 0.85, 0, side); // mudguard
-    k.on('rubber').box(s * 0.52, 0.16, 1.24, 0.2, 0.2, 0.02, '#151517', -0.12);
-    k.on('chrome').box(s * 0.4, 0.55, 1.318, 0.21, 0.16, 0.03, CH).box(s * 0.58, 0.55, 1.312, 0.13, 0.13, 0.03, CH).on('lamp').box(s * 0.4, 0.55, 1.335, 0.17, 0.12, 0.03, '#e3241b').box(s * 0.58, 0.55, 1.33, 0.09, 0.1, 0.03, '#ff9d1c');
-    k.on('chrome').add(new THREE.CylinderGeometry(0.085, 0.07, 0.04, 14), CH, s * 0.82, 1.42, -0.9, side).on('glass').add(new THREE.CylinderGeometry(0.072, 0.072, 0.01, 14), '#9fb4c0', s * 0.82, 1.42, -0.876, side);
-    k.on('lamp').ball(s * 0.46, 0.98, -1.06, 0.045, '#ff9d1c', 1, 1, 1, 7);
-    k.on('metal').rod([s * 0.5, 0.33, 0.85], [s * 0.42, 0.62, 0.95], 0.035, '#8b9096').on('chrome').rod([s * 0.45, 0.3, 1.38], [s * 0.45, 0.44, 1.38], 0.022, CH);
-  }
-  k.on('chrome').rod([-0.62, 0.37, 1.385], [0.62, 0.37, 1.385], 0.032, CH, 0.032, 8).add(new THREE.TorusGeometry(0.135, 0.022, 7, 18), CH, 0, 0.85, -1.3).on('lamp').ball(0, 0.85, -1.27, 0.125, '#fff3cf', 1, 1, 0.6, 14);
-  k.on('metal').rod([0.34, 0.24, 0.7], [0.34, 0.22, 1.42], 0.036, '#7d7f82', 0.036, 9).on('matt').rod([0.34, 0.22, 1.415], [0.34, 0.22, 1.43], 0.028, '#0b0b0c', 0.028, 9); // exhaust
-  k.on('matt').box(0, 0.34, 1.18, 0.7, 0.2, 0.2, '#2a2c30'); for (let i = 0; i < 6; i++) k.on('metal').box(-0.25 + i * 0.1, 0.34, 1.29, 0.03, 0.15, 0.02, '#5c6066');
-  k.on('metal').rod([-0.42, 2.0, -0.2], [0.42, 2.0, -0.2], 0.015, CH).rod([-0.42, 2.0, 0.5], [0.42, 2.0, 0.5], 0.015, CH); for (const s of [-1, 1]) k.rod([s * 0.42, 2.0, -0.25], [s * 0.42, 2.0, 0.55], 0.015, CH); // luggage rail
-  k.on('cloth').add(new THREE.CylinderGeometry(0.11, 0.11, 0.75, 12), '#7b3b2a', 0, 2.06, 0.3, 0, 0, side).add(new THREE.CylinderGeometry(0.113, 0.113, 0.05, 12), '#e9d9b0', 0.22, 2.06, 0.3, 0, 0, side).add(new THREE.CylinderGeometry(0.113, 0.113, 0.05, 12), '#e9d9b0', -0.22, 2.06, 0.3, 0, 0, side); // bedroll
-  for (let i = 0; i < 5; i++) k.box(-0.44 + i * 0.22, 1.16, 0.85, 0.2, 0.46, 0.05, '#7a3a26'); // seat back
-  k.on('paint').box(0.42, 1.12, -0.86, 0.15, 0.17, 0.12, '#e9e6da').on('glass').box(0.42, 1.14, -0.795, 0.11, 0.06, 0.01, '#5a1010'); // fare meter
-  k.on('metal').rod([-0.28, 1.0, -1.02], [0.05, 1.3, -0.84], 0.01, '#222'); for (let i = 0; i < 13; i++) { const a = (i / 12) * 2 - 1; k.on('leaf').ball(a * 0.5, 1.66 - (1 - a * a) * 0.13, -0.74, 0.036, i % 2 ? '#ff8a1a' : '#ffc928', 1, 1, 1, 6); } // marigolds over the windscreen
-  k.on('paint').box(0, 1.735, 1.335, 1.1, 0.05, 0.02, '#c8201d').box(0, 0.735, 1.345, 1.12, 0.035, 0.02, '#f3f0e6'); k.on('leaf').ball(-0.5, 0.33, 1.42, 0.035, '#f4dc3a', 1, 1, 1, 6).rod([-0.5, 0.28, 1.42], [-0.47, 0.18, 1.42], 0.012, '#2f9e3c');
-}
-export function auto() {
-  const g = new THREE.Group(), k = new Kit().on('body');
-  k.slab([[1.22, 0.32], [1.28, 0.95], [0.9, 1.0], [0.85, 0.72], [-0.35, 0.68], [-0.6, 1.0], [-1.0, 1.08], [-1.22, 0.8], [-1.28, 0.45], [-0.9, 0.3]], 1.26, GRN, 0, null, 0.05); k.on('matt');
-  k.slab([[1.26, 0.95], [1.2, 1.72], [0.95, 1.9], [-0.35, 1.9], [-0.66, 1.76], [-0.58, 1.66], [-0.3, 1.78], [0.86, 1.78], [1.0, 1.66], [1.02, 0.95]], 1.3, YEL, 0, null, 0.03);
-  k.on('paint').box(0, 0.98, -0.05, 1.33, 0.05, 2.2, YEL).box(0, 0.82, 0.62, 1.1, 0.16, 0.5, '#5a2a1c').box(0, 1.15, 0.92, 1.1, 0.5, 0.12, '#5a2a1c').box(0, 0.84, -0.28, 0.42, 0.12, 0.36, DARK);
-  for (const s of [-1, 1]) k.rod([s * 0.6, 1.02, -0.98], [s * 0.6, 1.73, -0.63], 0.04, YEL); // the windscreen is open, so the driver shows
-  for (const s of [-1, 1]) k.rod([s * 0.62, 1.0, 0.3], [s * 0.62, 1.84, 0.26], 0.025, DARK).box(s * 0.4, 0.55, 1.31, 0.17, 0.12, 0.04, '#e3241b').box(s * 0.58, 0.55, 1.305, 0.1, 0.1, 0.04, '#ff9d1c').rod([s * 0.5, 1.3, -0.88], [s * 0.78, 1.4, -0.92], 0.015, DARK).box(s * 0.82, 1.42, -0.92, 0.13, 0.17, 0.03, DARK);
-  k.box(0, 0.36, 1.3, 1.2, 0.09, 0.12, DARK).ball(0, 0.85, -1.24, 0.13, '#fff3cf').box(0, 1.93, 0.1, 0.9, 0.05, 1, '#d99d08').rod([-0.3, 1.18, -0.7], [0.3, 1.18, -0.7], 0.022, DARK).rod([0, 0.8, -0.95], [0, 1.18, -0.7], 0.03, DARK).box(0, 0.42, -1.12, 0.26, 0.2, 0.42, DARK);
-  person(k, 0, 0.72, -0.22, '#b58b4a', { sit: true, legs: '#b58b4a' });
-  if (fine) trim(k);
-  g.add(new THREE.Mesh(k.geo(), mats.solid));
-  const art = canvasTex(256, 192, (c) => {
-    c.fillStyle = YEL; c.fillRect(0, 0, 256, 192); c.fillStyle = '#20242b'; c.beginPath(); c.moveTo(50, 22); c.lineTo(206, 22); c.lineTo(216, 80); c.lineTo(40, 80); c.fill(); c.fillStyle = 'rgba(180,215,240,.35)'; c.beginPath(); c.moveTo(70, 26); c.lineTo(110, 26); c.lineTo(85, 76); c.lineTo(48, 76); c.fill();
-    c.textAlign = 'center'; c.fillStyle = '#b3161b'; c.font = 'italic 700 34px "Barlow Condensed", sans-serif'; c.fillText('HORN OK PLEASE', 128, 116); c.fillStyle = '#fff'; c.fillRect(66, 132, 124, 34); c.strokeStyle = '#222'; c.lineWidth = 3; c.strokeRect(66, 132, 124, 34); c.fillStyle = '#111'; c.font = '600 27px "Barlow Condensed", sans-serif'; c.fillText('KA 05 AR 2027', 128, 158, 112);
-  });
-  mats.back ||= picture(art); const back = new THREE.Mesh(((p) => (fine ? small(p) : p))(dress(new THREE.PlaneGeometry(1.22, 0.98), YEL, 'body')), mats.back); back.position.set(0, 1.23, 1.36); back.rotation.x = -0.07; g.add(back);
-  const guest = person(new Kit(), 0.27, 0.78, 0.5, '#d6336c', { sit: true, legs: '#6a2c91' }); g.guest = new THREE.Mesh(guest.geo(), mats.solid); g.guest.visible = false; g.add(g.guest);
-  const w = wheel(); g.wheels = [[0, -1.08], [-0.52, 0.85], [0.52, 0.85]].map(([x, z]) => { const m = new THREE.Mesh(w, mats.solid); m.position.set(x, 0.3, z); g.add(m); return m; });
-  return g;
-}
-
 const CARS = ['#d8dde2', '#a3262a', '#2f5f9a', '#f2f2ee', '#59636e'];
 const tyre = (k, x, r, w, z, n) => { k.on('rubber').add(new THREE.CylinderGeometry(r, r, w, fine ? 18 : 12), '#15161a', x, r, z, 0, 0, Math.PI / 2); if (fine) k.on('metal').add(new THREE.CylinderGeometry(r * 0.58, r * 0.58, w + 0.02, 14), '#b9bec4', x, r, z, 0, 0, Math.PI / 2).on('matt').add(new THREE.CylinderGeometry(r * 0.2, r * 0.2, w + 0.04, 8), '#555a60', x, r, z, 0, 0, Math.PI / 2); return k.on('paint'); };
 function car(c) {

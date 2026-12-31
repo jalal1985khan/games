@@ -2,7 +2,8 @@ import '@fontsource/barlow-condensed/600.css'; import '@fontsource/barlow-conden
 import * as THREE from 'three';
 import { isMobile, isTV, Sharpness } from './device.js';
 import { grade, Mirror, rich, skyDome, U } from './look.js';
-import { auto, bend, dressed, library, makeFine, mats, piece, PIECE } from './models.js';
+import { bend, dressed, library, makeFine, mats, piece, PIECE } from './models.js';
+import { auto } from './auto.js';
 import { moveFocus, Pad } from './pad.js';
 import { LANE, POWERS, Run } from './run.js';
 import { Sound } from './sound.js';
@@ -111,7 +112,7 @@ function draw(dt) {
   let b = 0; for (let i = dots.length - 1; i >= 0; i--) { const d = dots[i]; if ((d.t -= dt) <= 0) { dots.splice(i, 1); continue; } d.vy -= 14 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += (d.vz + run.v * 0.5) * dt; bits.setColorAt(b, d.c); bits.setMatrixAt(b++, M.compose(P.set(d.x, d.y, d.z), Q.identity(), S.setScalar(0.13 * Math.min(1, d.t * 3)))); } bits.count = b; if (b) { bits.instanceMatrix.needsUpdate = true; bits.instanceColor.needsUpdate = true; }
   // Camera
   const tall = cam.aspect < 0.8, f = tall ? 68 : 58; shake = Math.max(0, shake - dt * 2.5); look += (x - look) * Math.min(1, dt * 7);
-  if (state === 'menu') { const wide = !tall; cam.position.set(wide ? 2.9 : 2.6, 1.9, wide ? -4.6 : -4.9); cam.lookAt(wide ? 2.2 : 0, wide ? 1 : -0.5, 0.2); if (wide) cam.position.x += Math.sin(performance.now() / 3000) * 0.25; bend.value.y = 0.0004; if (cam.fov !== 50) { cam.fov = 50; cam.updateProjectionMatrix(); } }
+  if (state === 'menu') { const wide = !tall; cam.position.set(wide ? 2.9 : 2.95, wide ? 1.9 : 2.1, wide ? -4.6 : -5.6); cam.lookAt(wide ? 0.95 * cam.aspect : -0.1, wide ? 1 : -0.5, 0.2); if (wide) cam.position.x += Math.sin(performance.now() / 3000) * 0.25; bend.value.y = 0.0004; if (cam.fov !== 50) { cam.fov = 50; cam.updateProjectionMatrix(); } }
   else { bend.value.y = 0.0011; cam.position.set(look * (tall ? 0.82 : 0.66) + Math.sin(t * 70) * shake * 0.12, (tall ? 4.9 : 3.8) + Math.sin(t * 83) * shake * 0.12, tall ? 8 : 6.3); cam.lookAt(look * 0.8, 1.1, -8); const w = f + run.v * 0.35; if (Math.abs(cam.fov - w) > 0.05) { cam.fov = w; cam.updateProjectionMatrix(); } }
   sky.position.copy(cam.position); if (fine) { U.time.value = run.t; U.travel.value = s; mirror.draw(renderer, scene, cam); } renderer.render(scene, cam);
 }
