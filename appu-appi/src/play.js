@@ -28,8 +28,8 @@ export function play(game) {
   <div id="tracks" role="radiogroup" aria-label="Place" class="n${game.picks.length}"></div>
   ${game.levels ? '<div class="opts"><div id="level" class="pick" role="radiogroup" aria-label="Level"><button role="radio" data-v="easy">Easy</button><button role="radio" data-v="medium">Medium</button><button role="radio" data-v="hard">Hard</button></div></div>' : ''}
   <div class="row"><button class="home">Back</button><button id="start" class="go">Start!</button></div></div></section>
-<section id="pause" class="sheet" hidden><div class="card small"><h2>Paused</h2><button id="resume" class="go">Resume</button><div class="row"><button class="again">Restart</button><button class="mute"></button><button class="home">Menu</button></div><p id="info"></p></div></section>
-<section id="end" class="sheet" hidden><div class="card small"><h2 id="e-title"></h2><div id="e-stars"></div><p id="e-sub"></p><ol id="e-list"></ol><button id="next" class="go">Next</button><div class="row"><button class="again">Again</button><button class="home">Menu</button></div></div></section>`);
+<section id="pause" class="sheet" hidden><div class="card small"><h2>Paused</h2><button id="resume" class="go">Resume</button><div class="row"><button class="again">Restart</button><button class="mute"></button><button class="home">Menu</button></div><button class="hub wide" hidden>All games</button><p id="info"></p></div></section>
+<section id="end" class="sheet" hidden><div class="card small"><h2 id="e-title"></h2><div id="e-stars"></div><p id="e-sub"></p><ol id="e-list"></ol><button id="next" class="go">Next</button><div class="row"><button class="again">Again</button><button class="home">Menu</button></div><button class="hub wide" hidden>All games</button></div></section>`);
 
   // ---------- picture
   const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: isTV ? (save.lines ?? 2) >= 3 : !isMobile, powerPreference: 'high-performance' }), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(50, 1, 0.3, 420);

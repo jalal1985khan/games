@@ -413,7 +413,7 @@ function openSettings() { from = G.state; drawSettings(); setState('settings'); 
 function closeSettings() { stopCapture(); if (from === 'pause') setState('pause'); else toMenu(); }
 $('setup').onclick = $('p-setup').onclick = openSettings; $('s-close').onclick = closeSettings;
 if (story) $('s-close').before(story.button(() => story.intro(() => setState('settings'))));
-$('s-games').hidden = !HUB; $('s-games').onclick = toHub;
+$('s-games').hidden = !HUB; $('s-games').onclick = toHub; for (const e of document.querySelectorAll('.games')) e.hidden = !HUB; for (const e of document.querySelectorAll('.hub')) e.onclick = toHub;
 $('s-reset').onclick = () => { for (const a of ACTIONS) delete save.pad[a]; persist(); drawSettings(); };
 // The Android app sends controller input here, already in Android's standard layout
 window.mtbKey = (code, down) => { pad.feed('k' + code, down); };

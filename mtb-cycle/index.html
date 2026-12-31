@@ -56,6 +56,7 @@
 </div>
 
 <main id="menu">
+  <button id="m-games" class="flat hub games" hidden>All games</button>
   <canvas id="logo" role="img" aria-label="MTB Cycle Game. Ride, race, explore."></canvas>
   <div id="panel">
     <div id="tracks" role="radiogroup" aria-label="Track"></div>
@@ -75,7 +76,7 @@
 
 <section id="pause" class="sheet"><div>
   <h2>Paused</h2>
-  <button id="resume" class="go">Resume</button><div class="row"><button id="p-setup" class="flat">Settings</button><button id="restart" class="flat">Restart</button><button id="quit" class="flat">Menu</button></div>
+  <button id="resume" class="go">Resume</button><div class="row"><button id="p-setup" class="flat">Settings</button><button id="restart" class="flat">Restart</button><button id="quit" class="flat">Menu</button></div><div class="row games" hidden><button class="flat hub">All games</button></div>
 </div></section>
 
 <section id="result" class="sheet"><div>
@@ -83,7 +84,7 @@
   <dl id="r-list"></dl>
   <p id="r-rank" role="status"></p>
   <form id="r-form" class="row" hidden><input id="r-name" maxlength="14" placeholder="Your name" aria-label="Your name, shown to everyone" autocomplete="off" enterkeyhint="done"><button class="flat">Save score</button></form>
-  <button id="next" class="go">Next track</button><div class="row"><button id="again" class="flat">Ride again</button><button id="home" class="flat">Menu</button></div>
+  <button id="next" class="go">Next track</button><div class="row"><button id="again" class="flat">Ride again</button><button id="home" class="flat">Menu</button><button class="flat hub games" hidden>All games</button></div>
 </div></section>
 
 <section id="board" class="sheet"><div>

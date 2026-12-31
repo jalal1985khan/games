@@ -92,11 +92,12 @@ if (window.App && App.version) (function () {
   if (App.state()) appUpdate(App.state());
   var old = null; try { old = JSON.parse(localStorage.getItem('hub-app')); } catch (e) { /* none */ }
   if (old && old.r) show(old.r);
-  fetch(SITE + 'latest.json', { cache: 'no-store' }).then(function (a) { return a.ok ? a.json() : null; }).then(function (r) {
+  var asked = 0; function ask() { if (document.hidden || Date.now() - asked < 30000) return; asked = Date.now(); fetch(SITE + 'latest.json', { cache: 'no-store' }).then(function (a) { return a.ok ? a.json() : null; }).then(function (r) {
     if (!r) return;
     try { localStorage.setItem('hub-app', JSON.stringify({ r: r })); } catch (e) { /* storage is off */ }
     show(r);
-  }).catch(function () { /* offline: play on */ });
+  }).catch(function () { asked = 0; /* offline: play on */ }); }
+  ask(); document.addEventListener('visibilitychange', ask); addEventListener('focus', ask); addEventListener('pageshow', ask); setInterval(ask, 300000); // the app often stays open for days
 })();
 </script>
 </body>
