@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0f2036">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>MTB Cycle Game</title>
+</head>
+<body data-state="loading">
+<canvas id="view"></canvas>
+<div id="vignette"></div>
+<div id="speedlines"></div>
+<div id="flash"></div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-jump" viewBox="0 0 100 100">
+    <g transform="rotate(-24 50 45)" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="29" cy="56" r="11.5"/><circle cx="73" cy="56" r="11.5"/>
+      <path d="M29 56 42 42 63 40 48 57 29 56M42 42 48 57M61 34 73 56M61 34 68 32M39 38 45 38"/>
+      <path d="M41 33 53 43 49 55" stroke-width="6"/><path d="M42 32 55 19" stroke-width="10"/><path d="M55 20 58 29 67 31" stroke-width="5"/>
+      <circle cx="62" cy="11" r="6.5" fill="currentColor" stroke="none"/><path d="M62 7 73 9" stroke-width="4"/>
+    </g>
+    <path d="M14 78H50Q60 79 74 93H20Z" fill="currentColor"/>
+  </symbol>
+  <symbol id="i-brake" viewBox="0 0 100 100">
+    <path fill="currentColor" fill-rule="evenodd" d="M50 10a40 40 0 1 0 40 40l-9-3 1-9-9-3 1-9-10-1-1-9ZM50 31a19 19 0 1 1 0 38 19 19 0 0 1 0-38Z"/>
+    <g fill="#16181b"><circle cx="50" cy="21" r="3"/><circle cx="29" cy="30" r="3"/><circle cx="21" cy="50" r="3"/><circle cx="29" cy="71" r="3"/><circle cx="50" cy="79" r="3"/><circle cx="71" cy="71" r="3"/><circle cx="79" cy="55" r="3"/></g>
+    <circle cx="50" cy="50" r="13" fill="none" stroke="currentColor" stroke-width="5"/><circle cx="50" cy="50" r="4.5" fill="currentColor"/>
+    <path d="M70 9A46 46 0 0 1 93 40l-9 2A36 36 0 0 0 66 18Z" fill="currentColor"/>
+  </symbol>
+</defs></svg>
+
+<div id="hud">
+  <button id="b-pause" class="round" aria-label="Pause"><svg viewBox="0 0 100 100"><rect x="28" y="24" width="16" height="52" rx="4"/><rect x="56" y="24" width="16" height="52" rx="4"/></svg></button>
+  <div id="top">
+    <div id="stats"><span id="place"></span><span id="time">0:00.0</span><span id="coins"><i></i><b>0</b></span></div>
+    <div id="power"><div id="energy" aria-label="Energy"><div id="energy-fill"></div></div><span id="gear">Gear <b>1</b></span></div>
+    <div id="bar"><div id="bar-fill"></div></div>
+  </div>
+  <div id="speedo">
+    <svg viewBox="0 0 120 120"><g id="gauge"></g><path id="needle" d="M58 62 60 22 62 62Z"/></svg>
+    <div><b id="kmh">0</b><span>KM/H</span></div>
+  </div>
+  <button id="b-left" class="round pad" aria-label="Steer left"><svg viewBox="0 0 100 100"><path d="M60 24 34 50 60 76"/></svg></button>
+  <button id="b-right" class="round pad" aria-label="Steer right"><svg viewBox="0 0 100 100"><path d="M40 24 66 50 40 76"/></svg></button>
+  <button id="b-jump" class="round pad" aria-label="Jump"><svg viewBox="0 0 100 100"><use href="#i-jump"/></svg></button>
+  <button id="b-brake" class="round pad" aria-label="Brake"><svg viewBox="0 0 100 100"><use href="#i-brake"/></svg></button>
+  <div id="timers"><span id="p-nitro" hidden>Nitro</span><span id="p-tyre" hidden>Grip</span></div>
+  <div id="msg" role="status"></div>
+  <div id="hint"></div>
+</div>
+
+<main id="menu">
+  <canvas id="logo" role="img" aria-label="MTB Cycle Game. Ride, race, explore."></canvas>
+  <div id="panel">
+    <div id="tracks" role="radiogroup" aria-label="Track"></div>
+    <div id="levels" class="seg" role="radiogroup" aria-label="Difficulty">
+      <button role="radio" data-level="easy">Easy</button><button role="radio" data-level="medium">Medium</button><button role="radio" data-level="hard">Hard</button>
+    </div>
+    <div class="row">
+      <div id="modes" class="seg" role="radiogroup" aria-label="Mode">
+        <button role="radio" data-mode="race">Race</button><button role="radio" data-mode="explore">Explore</button>
+      </div>
+      <div id="skins" role="radiogroup" aria-label="Bike colour"></div>
+    </div>
+    <div class="row"><button id="play" class="go">Ride</button><button id="scores" class="flat">Leaderboard</button><button id="mute" class="flat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9z"/><path class="wave" d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12"/><path class="cross" d="m16 9 6 6m0-6-6 6"/></svg><span></span></button><span id="bank"><i></i><b>0</b></span></div>
+    <p id="note"></p>
+  </div>
+</main>
+
+<section id="pause" class="sheet"><div>
+  <h2>Paused</h2>
+  <button id="resume" class="go">Resume</button><div class="row"><button id="restart" class="flat">Restart</button><button id="quit" class="flat">Menu</button></div>
+</div></section>
+
+<section id="result" class="sheet"><div>
+  <h2 id="r-title"></h2>
+  <dl id="r-list"></dl>
+  <p id="r-rank" role="status"></p>
+  <form id="r-form" class="row" hidden><input id="r-name" maxlength="14" placeholder="Your name" aria-label="Your name, shown to everyone" autocomplete="off" enterkeyhint="done"><button class="flat">Save score</button></form>
+  <button id="next" class="go">Next track</button><div class="row"><button id="again" class="flat">Ride again</button><button id="home" class="flat">Menu</button></div>
+</div></section>
+
+<section id="board" class="sheet"><div>
+  <h2>Leaderboard</h2>
+  <div class="row"><button id="l-prev" class="flat step" aria-label="Previous track">‹</button><strong id="l-track"></strong><button id="l-next" class="flat step" aria-label="Next track">›</button></div>
+  <div id="l-levels" class="seg" role="radiogroup" aria-label="Difficulty">
+    <button role="radio" data-level="easy">Easy</button><button role="radio" data-level="medium">Medium</button><button role="radio" data-level="hard">Hard</button>
+  </div>
+  <ol id="l-list"></ol>
+  <p id="l-note" role="status"></p>
+  <form id="l-form" class="row"><input id="l-name" maxlength="14" placeholder="Your name" aria-label="Your name, shown to everyone" autocomplete="off" enterkeyhint="done"><button class="flat">Save name</button></form>
+  <button id="l-close" class="go">Back</button>
+</div></section>
+
+<div id="loading"><p>Building the mountain…</p></div>
+<script>
+addEventListener('error', function () { // old TV software: say what is wrong instead of loading forever
+  if (document.body.getAttribute('data-state') === 'loading') document.querySelector('#loading p').textContent = 'The game cannot start here. Update "Android System WebView" and Chrome from the Play Store, then try again.';
+});
+</script>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
