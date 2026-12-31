@@ -18,7 +18,7 @@ Six circuits (forest, canyon, snow, steep slope, village alleys, narrow ridge), 
 
 Power-ups: bolt = 3 s nitro, cog = one gear up (lost in a crash), tyre = 14 s of grip, battery = +45 energy. Pedalling drains energy; at zero you slow down.
 
-Controls: phones are touch only; computers use the keyboard; TVs use a controller or remote (stick or D-pad steers, A jumps, B brakes, START pauses). A controller also works on a computer. Add `?tv` to the address to try the TV mode.
+Controls: phones support touch and gamepads; computers use the keyboard; TVs use a controller or remote (stick or D-pad steers, A jumps, B brakes, START pauses). A controller also works on a computer. Add `?tv` to the address to try the TV mode.
 
 Graphics adapt to the device: `src/device.js` picks a starting level, watches the frame rate while riding, and lowers or raises the detail. Race speed never changes with it. Weaker phones and TVs start in a light mode with simpler shaders and models (no PBR).
 
@@ -37,4 +37,6 @@ Graphics adapt to the device: `src/device.js` picks a starting level, watches th
 
 Leaderboard: best race time per track and difficulty. Needs `MONGODB_URI` (and `MONGODB_DB`) in `.env.local` for development and in the Vercel project settings when deployed. Only the server reads them. Times that could not be sent wait on the device. The server refuses impossible times, but it cannot prove that a possible time was really ridden.
 
-Android app (phone and TV): `android/build.sh` makes `MTB-Cycle-Game.apk`. Pass a higher number each time (`android/build.sh 2`) to update an installed app. For the online leaderboard in the app, build with `VITE_API_BASE=https://your-site`.
+Android app (phone and TV): `android/build.sh 6` makes `MTB-Cycle-Game-v1.6.apk` with both games and the menu (`../hub`, built by `hub/build.mjs`). Use a higher number each time, so it installs over the old one. Settings has the phone control (Buttons, Steer stick or One hand), controller buttons, steering feel and TV graphics. The app uses the leaderboard at https://mtb-cycle.vercel.app; set `VITE_API_BASE` to build for another site.
+
+In MTB Settings, choose Steer stick to drag left or right anywhere on the track using touch or a mouse. Release to centre. Jump and Brake remain on the right. One hand adds vertical gestures for jumping and braking. TV remotes use left/right, OK to jump, down to brake and Back to pause.

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Kit, V, at, canvasTex } from './geo.js';
+import { Kit, V, at, canvasTex, slim, slimOn } from './geo.js';
 import { buildTown, crate } from './town.js';
 import { buildPickups } from './pickups.js';
 import { groundMaterial, packs, simple, surface } from './pbr.js';
@@ -9,6 +9,7 @@ import { arrowSign, featherFlag, fern, flowers, log, pineDetailed, rockDetailed,
 
 const C = (h) => new THREE.Color(h);
 const OFFS = [0, 0.3, 0.6, 0.75, 0.9, 1.05, 1.25, 1.6, 2, 2.4, 2.8, 3.1, 3.4, 3.7, 4, 4.5, 5.2, 6.2, 7.6, 9.4, 11.6, 14.4, 18, 22, 27, 33, 40, 49, 60, 73, 89, 108, 131, 158, 190, 228, 270];
+const TV_OFFS = [0, 0.6, 0.9, 1.25, 2, 2.4, 2.8, 3.1, 3.4, 3.7, 4.5, 6.2, 9.4, 14.4, 22, 33, 49, 73, 108, 158, 270];
 const COLS = [...OFFS.slice(1).reverse().map((v) => -v), ...OFFS];
 
 function pine(pal, layers, seg, seed) {
@@ -95,7 +96,7 @@ function neonArch(width, height, text) {
   for (let i = 0; i < 5; i++) {
     frame.tube(pts[i], pts[i + 1], 0.13, '#1c2a33', 0.13, 6);
     for (const z of [-0.14, 0.14]) { const o = V(0, 0, z); glow.tube(pts[i].clone().add(o), pts[i + 1].clone().add(o), 0.05, '#7df3ff', 0.05, 6); }
-    for (const h of [0.2, 0.32, 0.46]) halo.tube(pts[i], pts[i + 1], h, '#14b4ff', h, 14);
+    for (const h of slimOn ? [0.3] : [0.2, 0.32, 0.46]) halo.tube(pts[i], pts[i + 1], h, '#14b4ff', h, slimOn ? 7 : 14);
   }
   g.add(new THREE.Mesh(frame.geo(), new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.6, roughness: 0.4 })));
   g.add(new THREE.Mesh(glow.geo(), new THREE.MeshBasicMaterial({ color: '#8ff6ff', toneMapped: false })));
@@ -140,7 +141,7 @@ function backdrop(pal, seed, massifSeg) {
   const valleyC = C(pal.valley), snowC = C('#ffffff'), shade = C('#5f8fd0'), rockC = C('#587196'), c = C('#fff');
 
   // Valley floor with forests and a lake
-  const disc = new THREE.PlaneGeometry(6400, 6400, 128, 128).rotateX(-Math.PI / 2), dp = disc.attributes.position, dc = [];
+  const disc = new THREE.PlaneGeometry(6400, 6400, massifSeg < 40 ? 32 : 128, massifSeg < 40 ? 32 : 128).rotateX(-Math.PI / 2), dp = disc.attributes.position, dc = [];
   const lake = (x, z) => { const a = (x - 620) / 430, b = (z + 900 + 90 * Math.sin(x / 130)) / 150; return a * a + b * b; };
   for (let i = 0; i < dp.count; i++) {
     const x = dp.getX(i), z = dp.getZ(i), R = Math.hypot(x, z), l = lake(x, z);
@@ -203,7 +204,7 @@ export class World {
     this.sunDir = V(-0.55, 0.72, 0.42).normalize();
 
     this.sun = new THREE.DirectionalLight(C(pal.sun), 4.1);
-    this.sun.castShadow = true;
+    this.sun.castShadow = renderer.shadowMap.enabled;
     const sh = this.sun.shadow; sh.mapSize.setScalar(quality > 0 ? 2048 : 1024);
     Object.assign(sh.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 190 });
     sh.bias = -0.0004; sh.normalBias = 0.035;
@@ -218,11 +219,12 @@ export class World {
     scene.environment = this.env.texture; scene.environmentIntensity = 0.45;
     }
 
-    this.far = backdrop(pal, track.def.seed, quality ? 120 : 56); this.group.add(this.far);
+    this.far = backdrop(pal, track.def.seed, quality ? 120 : slimOn ? 30 : 56); this.group.add(this.far);
     this.buildTerrain(); this.buildProps(); this.buildWood(); this.buildGates(); this.buildCoins();
     this.pickups = buildPickups(track); this.group.add(this.pickups.group);
     this.streets = track.houses.length ? buildTown(track, surface(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, envMapIntensity: 0.7 }), packs.plaster(), { scale: 0.35, depth: 0.02, s0: 1, s1: 0.1 }), !!quality) : [];
     for (const s of this.streets) this.group.add(s.m);
+    for (const m of [...this.chunks.map((c) => c.m), ...this.props.map((p) => p.im), ...this.wood.map((p) => p.im), ...this.streets.map((s) => s.m)]) m.matrixAutoUpdate = false; // these never move
   }
 
   buildTerrain() {
@@ -268,7 +270,9 @@ export class World {
     }
     const mat = groundMaterial(!!pal.snow, !!T.def.town);
     // Index sets at 3 detail levels. Chunk borders share rows, so no cracks along the trail.
-    const levels = [1, 2, 4].map((s) => { const ix = []; for (let i = 0; i < STEP; i += s) for (let j = 0; j < nc - 1; j++) { const q = i * nc + j, u = q + s * nc; ix.push(q, q + 1, u, q + 1, u + 1, u); } return new THREE.BufferAttribute(new Uint16Array(ix), 1); });
+    // TVs also skip columns: the trail keeps its shape, the hillsides get wider steps.
+    const keep = slimOn ? COLS.map((v, j) => [Math.abs(v), j]).filter(([v]) => TV_OFFS.includes(v)).map(([, j]) => j) : COLS.map((_, j) => j);
+    const levels = (slimOn ? [1, 2, 5, 10] : [1, 2, 4]).map((s) => { const ix = []; for (let i = 0; i < STEP; i += s) for (let n = 0; n < keep.length - 1; n++) { const q = i * nc + keep[n], r = i * nc + keep[n + 1], u = q + s * nc, w = r + s * nc; ix.push(q, r, u, r, w, u); } return new THREE.BufferAttribute(new Uint16Array(ix), 1); });
     this.chunks = [];
     for (let i = 0; i + STEP < rows; i += STEP) {
       const s = i * nc, n = (STEP + 1) * nc, mk = (arr, z) => new THREE.BufferAttribute(arr.slice(s * z, (s + n) * z), z);
@@ -285,13 +289,13 @@ export class World {
     const rockMat = surface(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, flatShading: true }), packs.rock(), { scale: 1.6, depth: 0.03 });
     const boulderMat = surface(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), packs.rock(), { scale: 0.55, depth: 0.12 });
     const kinds = [];
-    for (let v = 0; v < 3; v++) kinds.push({ list: T.trees.filter((o) => (o.t * 3 | 0) === v), near: Q ? pineDetailed(pal, 40 + v, pine(pal, 9, 11, 40 + v)) : pine(pal, 7, 9, 40 + v), mid: Q ? pine(pal, 9, 11, 40 + v) : null, far: pine(pal, 4, 6, 40 + v), midAt: 45, swap: Q ? 110 : 35, max: 900, mat, shadow: true, tilt: 0.05 });
+    for (let v = 0; v < 3; v++) kinds.push({ list: T.trees.filter((o) => (o.t * 3 | 0) === v), near: Q ? pineDetailed(pal, 40 + v, pine(pal, 9, 11, 40 + v)) : slimOn ? pine(pal, 6, 7, 40 + v) : pine(pal, 7, 9, 40 + v), mid: Q ? pine(pal, 9, 11, 40 + v) : null, far: slimOn ? pine(pal, 3, 5, 40 + v) : pine(pal, 4, 6, 40 + v), midAt: 45, swap: Q ? 110 : slimOn ? 15 : 35, max: 900, mat, shadow: true, tilt: 0.05 });
     for (let v = 0; v < 3; v++) {
       const big = T.rocks.filter((o) => (o.t * 3 | 0) === v && o.s > 0.3), small = T.rocks.filter((o) => (o.t * 3 | 0) === v && o.s <= 0.3);
-      kinds.push({ list: big, near: rockDetailed(pal, 60 + v, Q ? 11 : 4, rockShape(60 + v)), mid: rockDetailed(pal, 60 + v, 4, rockShape(60 + v)), far: rock(pal, 60 + v, 1), midAt: 45, swap: Q ? 110 : 30, max: 420, mat: boulderMat, shadow: true, tilt: 0.3 });
+      kinds.push({ list: big, near: rockDetailed(pal, 60 + v, Q ? 11 : slimOn ? 2 : 4, rockShape(60 + v)), mid: rockDetailed(pal, 60 + v, slimOn ? 2 : 4, rockShape(60 + v)), far: rock(pal, 60 + v, 1), midAt: 45, swap: Q ? 110 : slimOn ? 12 : 30, max: 420, mat: boulderMat, shadow: true, tilt: 0.3 });
       kinds.push({ list: small, near: rock(pal, 60 + v, Q ? 2 : 0), swap: 1e9, max: 90, mat: rockMat, shadow: true, minor: true, tilt: 0.6 });
     }
-    kinds.push({ list: T.bushes, near: bush(pal, 3, Q ? 70 : 30), swap: 1e9, max: Q ? 190 : 110, mat, shadow: true, minor: true, tilt: 0.1 });
+    kinds.push({ list: T.bushes, near: bush(pal, 3, Q ? 70 : slimOn ? 16 : 30), swap: 1e9, max: Q ? 190 : 110, mat, shadow: true, minor: true, tilt: 0.1 });
     kinds.push({ list: T.tufts, near: tuft(pal, 8), swap: 1e9, max: Q ? 85 : 45, mat, shadow: false, tilt: 0.15 });
     if (T.crates.length) kinds.push({ list: T.crates.map((o) => ({ ...o, s: o.s * 1.15, flat: true })), near: crate(), swap: 1e9, max: 220, mat: surface(new THREE.MeshStandardMaterial({ vertexColors: true }), packs.wood(), { scale: 0.8, depth: 0.02 }), shadow: true, tilt: 0 });
     if (!T.def.town) kinds.push({ list: T.gravel, near: rock(pal, 71, 0), swap: 1e9, max: Q ? 50 : 25, mat: rockMat, shadow: false, tilt: 2 });
@@ -301,6 +305,7 @@ export class World {
     kinds.push({ list: T.stumps, near: stump(pal, 10), swap: 1e9, max: 140, mat, shadow: true, tilt: 0.05 });
     kinds.push({ list: T.signs, near: arrowSign(), swap: 1e9, max: 320, mat, shadow: true, tilt: 0 });
     ['#e01f2a', '#ffc400', '#1769e8'].forEach((c, v) => kinds.push({ list: T.flags.filter((_, i) => (i >> 1) % 3 === v), near: featherFlag(c), swap: 1e9, max: 320, mat, shadow: true, tilt: 0 }));
+    if (slimOn) for (const k of kinds) if (k.near.index?.count > 1000) k.near = slim(k.near, 0.09); // logs, stumps, signs
     this.props = [];
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), eu = new THREE.Euler(), col = C('#fff');
     for (const k of kinds) {
@@ -374,7 +379,7 @@ export class World {
 
   buildCoins() {
     const T = this.track, k = new Kit(), t = at(0, 0, 0, Math.PI / 2);
-    k.add(new THREE.CylinderGeometry(0.3, 0.3, 0.06, 26), '#ffc21a', t).add(new THREE.TorusGeometry(0.3, 0.04, 8, 28), '#ffdf5a');
+    k.add(new THREE.CylinderGeometry(0.3, 0.3, 0.06, slimOn ? 14 : 26), '#ffc21a', t).add(new THREE.TorusGeometry(0.3, 0.04, slimOn ? 4 : 8, slimOn ? 14 : 28), '#ffdf5a');
     for (const s of [1, -1]) k.add(new THREE.ConeGeometry(0.17, 0.02, 3), '#fff0a8', at(0, -0.02, s * 0.035, (s * Math.PI) / 2));
     this.coins = new THREE.InstancedMesh(k.geo(), simple(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.55, roughness: 0.25, emissive: '#b06a00', emissiveIntensity: 0.45 })), T.coins.length);
     this.coins.frustumCulled = false; this.coins.castShadow = true; this.group.add(this.coins);
@@ -386,7 +391,7 @@ export class World {
     const d = -focus.z;
     for (const c of this.chunks) {
       const dist = Math.max(c.a - d, d - c.b, 0);
-      c.m.visible = c.b > d - 130; c.m.geometry = c.geos[dist < 110 ? 0 : dist < 330 ? 1 : 2];
+      c.m.visible = c.b > d - (slimOn ? 30 : 130); c.m.geometry = c.geos[slimOn ? (dist < 20 ? 0 : dist < 90 ? 1 : dist < 260 ? 2 : 3) : dist < 110 ? 0 : dist < 330 ? 1 : 2];
     }
     for (const p of this.props) {
       const dist = Math.max(p.a - d, d - p.b, 0);
@@ -397,10 +402,12 @@ export class World {
     for (const s of this.streets) { s.m.visible = s.b > d - 12 && s.a < d + 260; s.m.geometry = s.a - d > (tier.close ? 28 : 8) ? s.far : s.near; }
     for (const o of this.pickups.items) { o.g.visible = !o.taken && o.p.d > d - 1.5 && o.p.d < d + 230; o.m.rotation.y = time * 1.8 + o.p.d; o.g.position.y = o.p.y + Math.sin(time * 2.2 + o.p.d) * 0.1; }
     const m = this.coinM, s = Math.sin(time * 3), c = Math.cos(time * 3);
+    let n = 0; // only the coins in sight are sent to the graphics chip
     this.track.coins.forEach((o, i) => {
-      const k = this.taken[i] || Math.abs(-o.z - d) > 170 ? 0 : 1;
-      m.set(c * k, 0, s * k, o.x, 0, k, 0, o.y + Math.sin(time * 2.4 + i) * 0.07, -s * k, 0, c * k, o.z, 0, 0, 0, 1); this.coins.setMatrixAt(i, m);
+      if (this.taken[i] || -o.z - d > (slimOn ? 110 : 170) || -o.z - d < -12) return;
+      m.set(c, 0, s, o.x, 0, 1, 0, o.y + Math.sin(time * 2.4 + i) * 0.07, -s, 0, c, o.z, 0, 0, 0, 1); this.coins.setMatrixAt(n++, m);
     });
+    this.coins.count = n;
     this.coins.instanceMatrix.needsUpdate = true;
     this.sky.position.copy(cam.position);
     this.far.position.set(cam.position.x, focus.y - 104, cam.position.z);
@@ -417,8 +424,8 @@ export class World {
     const pose = [cam.position.clone(), cam.quaternion.clone()], p = this.track.point(5, 0);
     cam.position.set(p.x, this.track.surface(p.x, p.z) + 2, p.z);
     renderer.setPixelRatio(1); renderer.setSize(64, 64, false);
-    for (let v = 0; v < 3; v++) {
-      for (const c of this.chunks) c.m.geometry = c.geos[v];
+    for (let v = 0; v < 4; v++) {
+      for (const c of this.chunks) c.m.geometry = c.geos[Math.min(v, c.geos.length - 1)];
       for (const { im, k } of this.props) im.geometry = [k.near, k.mid, k.far][v] || k.near;
       for (const s of this.streets) s.m.geometry = v ? s.far : s.near;
       renderer.shadowMap.needsUpdate = true; renderer.render(this.scene, cam);

@@ -44,6 +44,39 @@ export class Kit {
     const g = mergeGeometries(this.parts); g.computeBoundingSphere(); return g;
   }
 }
+// TV models: corners closer than `cell` metres become one, which removes most triangles but keeps the shape
+export let slimOn = false; export const setSlim = (v) => { slimOn = v; };
+export function slim(geo, cell) {
+  const src = geo.index ? geo : geo.clone().setIndex(Array.from({ length: geo.attributes.position.count }, (_, i) => i));
+  const P = src.attributes.position, N = src.attributes.normal, UV = src.attributes.uv, ix = src.index, names = Object.keys(src.attributes);
+  src.computeBoundingBox(); const [, b] = src.boundingBox.getSize(V(0, 0, 0)).toArray().sort((p, q) => p - q), c = Math.min(cell, Math.max(b * 0.45, 1e-4));
+  const spots = new Map(), spotOf = new Int32Array(P.count), sum = [], verts = new Map(), vertOf = new Int32Array(P.count), out = Object.fromEntries(names.map((k) => [k, []])), hits = [];
+  for (let i = 0; i < P.count; i++) {
+    const x = P.getX(i), y = P.getY(i), z = P.getZ(i), key = `${Math.round(x / c)},${Math.round(y / c)},${Math.round(z / c)}`;
+    let s = spots.get(key); if (s === undefined) { s = sum.length; spots.set(key, s); sum.push([0, 0, 0, 0]); }
+    const q = sum[s]; q[0] += x; q[1] += y; q[2] += z; q[3]++; spotOf[i] = s;
+    const face = `${s}|${Math.round(N.getX(i) * 1.2)},${Math.round(N.getY(i) * 1.2)},${Math.round(N.getZ(i) * 1.2)}${UV ? '|' + Math.floor(UV.getX(i) * 6) : ''}`;
+    let v = verts.get(face);
+    if (v === undefined) { v = hits.length; verts.set(face, v); hits.push([s, 0]); for (const k of names) for (let a = 0; a < src.attributes[k].itemSize; a++) out[k].push(0); }
+    vertOf[i] = v; hits[v][1]++;
+    for (const k of names) if (k !== 'position') { const at = src.attributes[k], n = at.itemSize; for (let a = 0; a < n; a++) out[k][v * n + a] += at.array[i * n + a]; }
+  }
+  hits.forEach(([s, n], v) => {
+    const q = sum[s]; for (let a = 0; a < 3; a++) out.position[v * 3 + a] = q[a] / q[3];
+    for (const k of names) if (k !== 'position') { const m = src.attributes[k].itemSize; for (let a = 0; a < m; a++) out[k][v * m + a] /= n; }
+    const l = Math.hypot(out.normal[v * 3], out.normal[v * 3 + 1], out.normal[v * 3 + 2]) || 1; for (let a = 0; a < 3; a++) out.normal[v * 3 + a] /= l;
+  });
+  const idx = [], seen = new Set();
+  for (let i = 0; i < ix.count; i += 3) {
+    const a = ix.getX(i), b2 = ix.getX(i + 1), d = ix.getX(i + 2), s = [spotOf[a], spotOf[b2], spotOf[d]];
+    if (s[0] === s[1] || s[1] === s[2] || s[0] === s[2]) continue;
+    const key = s.slice().sort((p, q) => p - q).join(); if (seen.has(key)) continue; seen.add(key);
+    idx.push(vertOf[a], vertOf[b2], vertOf[d]);
+  }
+  const g = new THREE.BufferGeometry();
+  for (const k of names) g.setAttribute(k, new THREE.Float32BufferAttribute(out[k], src.attributes[k].itemSize));
+  g.setIndex(idx); g.computeBoundingSphere(); return g;
+}
 export function at(x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
   return new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), V(sx, sy, sz));
 }

@@ -8,7 +8,11 @@ import android.content.res.Configuration;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.InputDevice;
+import android.view.InputEvent;
 import android.view.KeyEvent;
+import android.hardware.input.InputManager;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.RenderProcessGoneDetail;
@@ -20,10 +24,21 @@ import android.webkit.WebViewClient;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 
-/** Full-screen window around the web game, which is packed inside the app as assets/index.html. */
-public class MainActivity extends Activity {
+/** Full-screen window around the web games: assets/index.html is the menu, each game has its own folder. */
+public class MainActivity extends Activity implements InputManager.InputDeviceListener {
   private static final String HOST = "appassets.androidplatform.net"; // reserved by Android for local content
   private WebView web;
+  private Updater updater;
+  private InputManager inputs;
+  private int activeDevice = -1;
+  @Override public void onInputDeviceAdded(int id) {}
+  @Override public void onInputDeviceChanged(int id) {}
+  @Override public void onInputDeviceRemoved(int id) {
+    if (id != activeDevice) return;
+    activeDevice = -1;
+    sent = "";
+    web.evaluateJavascript("window.mtbDisconnect && window.mtbDisconnect()", null);
+  }
 
   private boolean isTv() {
     PackageManager pm = getPackageManager();
@@ -41,6 +56,8 @@ public class MainActivity extends Activity {
     boolean tv = isTv();
     if (tv) setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
     web = new WebView(this);
+    inputs = (InputManager) getSystemService(INPUT_SERVICE);
+    inputs.registerInputDeviceListener(this, null);
     web.setBackgroundColor(Color.BLACK);
     WebSettings s = web.getSettings();
     s.setJavaScriptEnabled(true);
@@ -53,13 +70,15 @@ public class MainActivity extends Activity {
       @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
         if (!HOST.equals(r.getUrl().getHost())) return null;
         try {
-          if ("/index.html".equals(r.getUrl().getPath())) return new WebResourceResponse("text/html", "utf-8", getAssets().open("index.html"));
+          String p = r.getUrl().getPath();
+          if (p != null && p.length() > 1 && !p.contains("..")) return new WebResourceResponse(p.endsWith(".html") ? "text/html" : p.endsWith(".json") ? "application/json" : p.endsWith(".jpg") ? "image/jpeg" : "application/octet-stream", p.endsWith(".jpg") ? null : "utf-8", getAssets().open(p.substring(1)));
         } catch (IOException e) { /* answered below */ }
         return new WebResourceResponse("text/plain", "utf-8", 404, "Not found", null, new ByteArrayInputStream(new byte[0]));
       }
-      @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return true; } // the game never leaves its page
+      @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !HOST.equals(r.getUrl().getHost()); } // only between the menu and the games inside the app
       @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { recreate(); return true; }
     });
+    updater = new Updater(this, web); web.addJavascriptInterface(updater, "App"); // only the pages packed in this app are ever opened
     setContentView(web);
     web.setFocusable(true); web.setFocusableInTouchMode(true); web.requestFocus();
     web.loadUrl("https://" + HOST + "/index.html" + (tv ? "?tv" : ""));
@@ -73,15 +92,52 @@ public class MainActivity extends Activity {
   }
   @Override public void onWindowFocusChanged(boolean on) { super.onWindowFocusChanged(on); if (on) fullScreen(); }
 
+  // Controllers go straight to the game: Android already knows most of them, the web view does not
+  private static final int[] AXES = { MotionEvent.AXIS_X, MotionEvent.AXIS_Y, MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ, MotionEvent.AXIS_HAT_X, MotionEvent.AXIS_HAT_Y };
+  private String sent = "";
+
+  private static boolean fromPad(InputEvent e) {
+    InputDevice d = e.getDevice();
+    int s = e.getSource() | (d == null ? 0 : d.getSources());
+    return (s & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD || (s & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK;
+  }
+  private static float max(MotionEvent e, int a, int b, int h) { return h < 0 ? Math.max(e.getAxisValue(a), e.getAxisValue(b)) : Math.max(e.getHistoricalAxisValue(a, h), e.getHistoricalAxisValue(b, h)); }
+
+  @Override public boolean dispatchGenericMotionEvent(MotionEvent e) {
+    if ((e.getSource() & InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK || e.getAction() != MotionEvent.ACTION_MOVE) return super.dispatchGenericMotionEvent(e);
+    activeDevice = e.getDeviceId();
+    StringBuilder js = new StringBuilder();
+    for (int i = 0; i <= e.getHistorySize(); i++) { // every step in between too, so quick taps are not lost
+      int h = i < e.getHistorySize() ? i : -1;
+      StringBuilder b = new StringBuilder("mtbAxes(");
+      for (int a : AXES) b.append(Math.round((h < 0 ? e.getAxisValue(a) : e.getHistoricalAxisValue(a, h)) * 20) / 20f).append(',');
+      b.append(Math.round(max(e, MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_BRAKE, h) * 10) / 10f).append(',').append(Math.round(max(e, MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS, h) * 10) / 10f).append(");");
+      String s = b.toString(); if (!s.equals(sent)) { sent = s; js.append(s); }
+    }
+    if (js.length() > 0) web.evaluateJavascript("if(window.mtbAxes){" + js + "}", null);
+    return true;
+  }
+
+  private boolean padKey(KeyEvent e) {
+    int c = e.getKeyCode();
+    boolean pad = fromPad(e), dpad = c >= KeyEvent.KEYCODE_DPAD_UP && c <= KeyEvent.KEYCODE_DPAD_CENTER;
+    if (!KeyEvent.isGamepadButton(c) && !(dpad && (pad || isTv())) && !(pad && c == KeyEvent.KEYCODE_UNKNOWN)) return false;
+    if (pad || KeyEvent.isGamepadButton(c)) activeDevice = e.getDeviceId();
+    if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() > 0) return true;
+    int id = c == KeyEvent.KEYCODE_UNKNOWN ? 1000 + e.getScanCode() : c;
+    web.evaluateJavascript("!!(window.mtbKey&&mtbKey(" + id + "," + (e.getAction() == KeyEvent.ACTION_DOWN) + "))", null);
+    return true;
+  }
+
   @Override public boolean dispatchKeyEvent(KeyEvent e) {
+    if (padKey(e)) return true;
     if (e.getKeyCode() != KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(e);
-    // Android turns an unhandled B button into Back, but B is the brake
-    if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled() && (e.getFlags() & KeyEvent.FLAG_FALLBACK) == 0)
+    if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled())
       web.evaluateJavascript("!!(window.mtbBack&&window.mtbBack())", (used) -> { if (!"true".equals(used)) finish(); });
     return true;
   }
 
-  @Override protected void onPause() { web.onPause(); super.onPause(); }
-  @Override protected void onResume() { super.onResume(); web.onResume(); fullScreen(); }
-  @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
+  @Override protected void onPause() { sent = ""; web.onPause(); super.onPause(); }
+  @Override protected void onResume() { super.onResume(); web.onResume(); fullScreen(); updater.resumed(); }
+  @Override protected void onDestroy() { inputs.unregisterInputDeviceListener(this); updater.close(); web.destroy(); super.onDestroy(); }
 }

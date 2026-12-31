@@ -1,0 +1,1 @@
+{ "buildCommand": "node ../hub/build.mjs site", "outputDirectory": "site" }

@@ -38,6 +38,7 @@
     <div id="stats"><span id="place"></span><span id="time">0:00.0</span><span id="coins"><i></i><b>0</b></span></div>
     <div id="power"><div id="energy" aria-label="Energy"><div id="energy-fill"></div></div><span id="gear">Gear <b>1</b></span></div>
     <div id="bar"><div id="bar-fill"></div></div>
+    <div id="gaps" hidden><span id="g-behind"></span><span id="g-ahead"></span></div>
   </div>
   <div id="speedo">
     <svg viewBox="0 0 120 120"><g id="gauge"></g><path id="needle" d="M58 62 60 22 62 62Z"/></svg>
@@ -47,6 +48,7 @@
   <button id="b-right" class="round pad" aria-label="Steer right"><svg viewBox="0 0 100 100"><path d="M40 24 66 50 40 76"/></svg></button>
   <button id="b-jump" class="round pad" aria-label="Jump"><svg viewBox="0 0 100 100"><use href="#i-jump"/></svg></button>
   <button id="b-brake" class="round pad" aria-label="Brake"><svg viewBox="0 0 100 100"><use href="#i-brake"/></svg></button>
+  <div id="stick" hidden><i></i></div>
   <div id="timers"><span id="p-nitro" hidden>Nitro</span><span id="p-tyre" hidden>Grip</span></div>
   <div id="msg" role="status"></div>
   <div id="hint"></div>
@@ -65,14 +67,14 @@
       </div>
       <div id="skins" role="radiogroup" aria-label="Bike colour"></div>
     </div>
-    <div class="row"><button id="play" class="go">Ride</button><button id="scores" class="flat">Leaderboard</button><button id="mute" class="flat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9z"/><path class="wave" d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12"/><path class="cross" d="m16 9 6 6m0-6-6 6"/></svg><span></span></button><span id="bank"><i></i><b>0</b></span></div>
+    <div class="row"><button id="play" class="go">Ride</button><button id="scores" class="flat">Leaderboard</button><button id="setup" class="flat" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9m5 0h2M4 17h2m5 0h9"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/></svg><span>Settings</span></button><button id="mute" class="flat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9z"/><path class="wave" d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12"/><path class="cross" d="m16 9 6 6m0-6-6 6"/></svg><span></span></button><span id="bank"><i></i><b>0</b></span></div>
     <p id="note"></p>
   </div>
 </main>
 
 <section id="pause" class="sheet"><div>
   <h2>Paused</h2>
-  <button id="resume" class="go">Resume</button><div class="row"><button id="restart" class="flat">Restart</button><button id="quit" class="flat">Menu</button></div>
+  <button id="resume" class="go">Resume</button><div class="row"><button id="p-setup" class="flat">Settings</button><button id="restart" class="flat">Restart</button><button id="quit" class="flat">Menu</button></div>
 </div></section>
 
 <section id="result" class="sheet"><div>
@@ -93,6 +95,24 @@
   <p id="l-note" role="status"></p>
   <form id="l-form" class="row"><input id="l-name" maxlength="14" placeholder="Your name" aria-label="Your name, shown to everyone" autocomplete="off" enterkeyhint="done"><button class="flat">Save name</button></form>
   <button id="l-close" class="go">Back</button>
+</div></section>
+
+<section id="type" class="sheet"><div>
+  <p id="t-text" role="status"></p>
+  <div id="t-keys"></div>
+  <div class="row"><button id="t-space" class="flat">Space</button><button id="t-del" class="flat">Delete</button><button id="t-done" class="go">Done</button></div>
+</div></section>
+
+<section id="settings" class="sheet"><div>
+  <h2>Settings</h2>
+  <div id="s-gfx" class="pick"><span>Graphics</span><div class="seg" role="radiogroup" aria-label="Graphics"><button role="radio" data-v="smooth">Smooth</button><button role="radio" data-v="auto">Auto</button><button role="radio" data-v="sharp">Sharp</button></div></div>
+  <div id="s-touch" class="pick"><span>Control</span><div class="seg" role="radiogroup" aria-label="Touch control"><button role="radio" data-v="buttons">Buttons</button><button role="radio" data-v="steer">Steer stick</button><button role="radio" data-v="stick">One hand</button></div></div>
+  <p id="s-how"></p>
+  <div id="s-feel" class="pick"><span>Steering</span><div class="seg" role="radiogroup" aria-label="Steering"><button role="radio" data-v="soft">Soft</button><button role="radio" data-v="normal">Normal</button><button role="radio" data-v="fast">Fast</button></div></div>
+  <div id="s-map"></div>
+  <p id="s-test" role="status"></p>
+  <div class="row"><button id="s-reset" class="flat">Reset buttons</button><button id="s-games" class="flat" hidden>All games</button><button id="s-close" class="go">Back</button></div>
+  <p id="s-info"></p>
 </div></section>
 
 <div id="loading"><p>Building the mountain…</p></div>

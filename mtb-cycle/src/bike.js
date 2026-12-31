@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { Kit, V, at, canvasTex } from './geo.js';
+import { Kit, V, at, canvasTex, slim, slimOn } from './geo.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { packs, surface, simple } from './pbr.js';
 import { clamp, damp, lerp, makeNoise } from './noise.js';
 
@@ -18,7 +19,10 @@ const CRANK = 0.165, HIP = V(0, 1.06, 0.4);
 const THIGH = 0.47, CALF = 0.47, UPPER = 0.3, FORE = 0.29;
 
 // Full model, with a version without its smallest parts attached
-const both = (kit) => { const g = kit.geo(); g.userData.low = kit.lite({ max: 0.05 }); return g; };
+const CELL = 0.03;
+const both = (kit) => {
+  if (slimOn) { const k = new Kit(), s = V(0, 0, 0); k.parts = kit.parts.filter((g) => { g.computeBoundingBox(); return Math.max(...g.boundingBox.getSize(s).toArray()) >= 0.07; }).map((g) => slim(g, CELL)).filter((g) => g.index.count); const g = (k.parts.length ? k : kit).geo(); g.userData.slim = true; return g; }
+  const g = kit.geo(); g.userData.low = kit.lite({ max: 0.05 }); return g; };
 function wheelParts() {
   const rubber = new Kit(), metal = new Kit();
   const turn = at(0, 0, 0, 0, Math.PI / 2);
@@ -145,8 +149,20 @@ function aim(mesh, a, b) {
   mesh.quaternion.setFromUnitVectors(UP, tmpC.subVectors(b, a).normalize());
 }
 
+// TVs: every vertex follows exactly one part, so one matrix is enough (three.js normally blends four)
+function rigid(mat) {
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <skinbase_vertex>', 'mat4 partM = bindMatrixInverse * getBoneMatrix( skinIndex.x );')
+      .replace('#include <skinnormal_vertex>', 'objectNormal = ( partM * vec4( objectNormal, 0.0 ) ).xyz;')
+      .replace('#include <skinning_vertex>', 'transformed = ( partM * vec4( transformed, 1.0 ) ).xyz;');
+  };
+  mat.customProgramCacheKey = () => 'rigid-parts';
+  return mat;
+}
+
 export class BikeModel {
-  constructor(skin, { shadows = true } = {}) {
+  constructor(skin, { shadows = true, rival = false } = {}) {
     this.root = new THREE.Group();
     this.root.rotation.order = 'YXZ';
     this.flipper = new THREE.Group(); this.root.add(this.flipper); // backflips spin about the centre of mass
@@ -162,9 +178,31 @@ export class BikeModel {
       gloss: simple(new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: 0, roughness: 0.3, clearcoat: 0.7 })),
     };
     this.build(skin);
+    if (slimOn) this.join(rival ? 0.05 : 0);
+  }
+  // TVs: draws the whole bike and rider in two calls instead of about twenty. The parts stay as invisible handles that move it.
+  join(cell) {
+    const sets = [[], []];
+    this.root.traverse((m) => { if (m.isMesh && !this.bands.includes(m)) sets[m.material === this.jerseyMat ? 1 : 0].push(m); });
+    this.joined = sets.map((list, k) => {
+      const geo = mergeGeometries(list.map((m, i) => {
+        const src = cell ? slim(m.geometry, cell) : m.geometry, g = new THREE.BufferGeometry(), n = src.attributes.position.count;
+        for (const a of k ? ['position', 'normal', 'uv'] : ['position', 'normal', 'color']) g.setAttribute(a, src.attributes[a].clone());
+        g.setIndex(src.index ? src.index.clone() : Array.from({ length: n }, (_, q) => q));
+        g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(n * 4).fill(i), 4));
+        return g;
+      }));
+      const s = new THREE.SkinnedMesh(geo, rigid(k ? this.jerseyMat : (this.mats.all = simple(new THREE.MeshStandardMaterial({ vertexColors: true })))));
+      s.boundingSphere = new THREE.Sphere(V(0, 0.9, 0), 3); s.castShadow = s.receiveShadow = this.shadows;
+      s.bind(new THREE.Skeleton(list, list.map(() => new THREE.Matrix4())), new THREE.Matrix4());
+      for (const m of list) m.visible = false;
+      return s;
+    });
+    this.root.add(...this.joined);
   }
   // Takes a Kit (gets a light version too) or a ready geometry
   mesh(src, mat, parent) {
+    if (slimOn && !(src instanceof Kit) && !src.userData.slim) src = src.userData.small ||= Object.assign(slim(src, CELL), { userData: { slim: true } });
     const geo = src instanceof Kit ? both(src) : src, m = new THREE.Mesh(geo, mat), low = geo.userData.low;
     if (low) (this.lods ||= []).push([m, geo, low]);
     m.castShadow = this.shadows; m.receiveShadow = this.shadows;
@@ -386,7 +424,7 @@ export class BikeModel {
   // Rivals further away do without bolts, chain links and tyre knobs
   detail(on) {
     if (this.fine === on) return;
-    this.fine = on; for (const [m, hi, low] of this.lods) m.geometry = on ? hi : low;
+    this.fine = on; for (const [m, hi, low] of this.lods || []) m.geometry = on ? hi : low;
   }
   castShadows(on) {
     if (this.shade === on) return;
@@ -402,9 +440,9 @@ export class BikeModel {
   resetCrash() { this.bike.rotation.set(0, 0, 0); this.man.rotation.set(0, 0, 0); }
 
   dispose() {
-    this.detail(true);
+    this.detail(true); for (const s of this.joined || []) s.skeleton.dispose();
     const keep = [shared.wheel.rubber, shared.wheel.metal, shared.cassette];
-    for (const [, hi, low] of this.lods) if (!keep.includes(hi)) low.dispose();
+    for (const [, hi, low] of this.lods || []) if (!keep.includes(hi)) low.dispose();
     this.root.traverse((m) => { if (m.isMesh && m.geometry !== shared?.wheel.rubber && m.geometry !== shared?.wheel.metal && m.geometry !== shared?.cassette) m.geometry.dispose(); });
     Object.values(this.mats).forEach((m) => m.dispose());
     this.jerseyMat.map.dispose(); this.jerseyMat.dispose();

@@ -1,0 +1,9 @@
+{
+  "name": "game-menu",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "preview": "node ../mtb-cycle/node_modules/vite/bin/vite.js preview --outDir dist --port 5175"
+  }
+}

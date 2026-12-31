@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f7b90f">
+<title>Auto Rickshaw Rush</title>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="hud" hidden>
+  <div id="left"><div id="money">₹0</div><div id="metres">0 m</div></div>
+  <div id="right"><div id="lives" role="img" aria-label="3 lives"><i></i><i></i><i></i></div><button id="stop" aria-label="Pause"><i></i><i></i></button></div>
+  <div id="trip" hidden></div>
+  <div id="powers"><span id="p-magnet" hidden><b></b>Magnet</span><span id="p-double" hidden><b></b>Double money</span><span id="p-shield" hidden>Lucky charm</span></div>
+  <div id="msg" role="status"></div>
+  <div id="hint"></div>
+</div>
+<main id="menu" class="sheet" hidden><div>
+  <h1><span>Auto Rickshaw</span> Rush</h1>
+  <p id="best"></p>
+  <button id="go" class="go">Drive</button>
+  <div class="row"><button class="mute"></button><button class="hub" hidden>All games</button></div>
+  <ul id="how"></ul>
+</div></main>
+<section id="pause" class="sheet" hidden><div>
+  <h2>Paused</h2>
+  <button id="resume" class="go">Resume</button>
+  <div class="row"><button class="again">Restart</button><button class="mute"></button><button class="home">Menu</button></div>
+  <p id="info"></p>
+</div></section>
+<section id="end" class="sheet" hidden><div>
+  <h2 id="e-title">Trip over</h2>
+  <p id="e-money"></p>
+  <dl><div><dt>Distance</dt><dd id="e-m"></dd></div><div><dt>Passengers</dt><dd id="e-t"></dd></div><div><dt>Best</dt><dd id="e-b"></dd></div></dl>
+  <button class="again go">Drive again</button>
+  <div class="row"><button class="home">Menu</button><button class="hub" hidden>All games</button></div>
+</div></section>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 // Floating power-up models
 import * as THREE from 'three';
-import { Kit, V, at } from './geo.js';
+import { Kit, V, at, slim, slimOn } from './geo.js';
 import { simple } from './pbr.js';
 
 export const POWER = {
@@ -42,7 +42,7 @@ export function buildPickups(track) {
   const group = new THREE.Group(), geo = {}, mat = simple(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.2, roughness: 0.3, emissive: '#ffffff', emissiveIntensity: 0.22 }));
   halo ||= haloTex();
   const items = track.pickups.map((p) => {
-    const g = new THREE.Group(), m = new THREE.Mesh((geo[p.type] ||= icon(p.type)), mat); m.castShadow = true;
+    const g = new THREE.Group(), m = new THREE.Mesh((geo[p.type] ||= slimOn ? slim(icon(p.type), 0.06) : icon(p.type)), mat); m.castShadow = true;
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: halo, color: POWER[p.type].color, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.75, fog: false })); s.scale.setScalar(2.7);
     g.add(m, s); g.position.set(p.x, p.y, p.z); group.add(g);
     return { g, m, p, taken: false };

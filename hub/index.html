@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0e14">
+<title>Choose a game</title>
+<style>
+/* Old TV web views: no `inset`, `aspect-ratio` or flex `gap` here */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #0b0e14; color: #fff; font: 600 18px/1.3 "Avenir Next", Roboto, system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+body { display: flex; flex-direction: column; justify-content: center; min-height: 100%; height: auto; padding: 24px; }
+h1 { margin: 0 0 18px; text-align: center; font-size: 28px; }
+main { display: flex; justify-content: center; width: 100%; max-width: 1240px; margin: 0 auto; }
+a { position: relative; display: block; flex: 1 1 0; margin: 10px; border-radius: 18px; overflow: hidden; color: #fff; text-decoration: none; background: #1a2130; outline: 0; box-shadow: 0 0 0 2px rgba(255, 255, 255, .14); transition: transform .15s, box-shadow .15s; }
+a:before { content: ''; display: block; padding-top: 62%; }
+a img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; }
+a div { position: absolute; left: 0; right: 0; bottom: 0; padding: 60px 20px 18px; background: linear-gradient(transparent, rgba(5, 8, 14, .9)); }
+a b { display: block; font-size: 25px; line-height: 1.1; font-weight: 800; }
+a span { color: rgba(255, 255, 255, .8); font-size: 16px; }
+a:focus, a:hover { transform: scale(1.03); box-shadow: 0 0 0 5px #ffb21a; }
+a.busy { opacity: .6; }
+#update { display: block; margin: 0 auto 16px; padding: 14px 28px; border: 0; border-radius: 999px; background: #ffb21a; color: #14100a; font: inherit; font-weight: 800; outline: 0; cursor: pointer; }
+#update[hidden] { display: none; }
+#update:focus, #update:hover { box-shadow: 0 0 0 4px #0b0e14, 0 0 0 8px #fff; }
+@media (max-width: 640px) and (orientation: portrait) { body { padding: 16px; } main { flex-direction: column; } a { flex: none; margin: 8px 0; } }
+@media (max-height: 420px) { h1 { font-size: 20px; margin-bottom: 6px; } body { padding: 8px 40px; } main { max-width: 760px; } a { margin: 6px; } a div { padding: 40px 12px 10px; } a b { font-size: 18px; } a span { font-size: 13px; } }
+@media (prefers-reduced-motion: reduce) { a { transition: none; } }
+</style>
+</head>
+<body>
+<h1>Choose a game</h1>
+<button id="update" type="button" aria-live="polite" hidden></button>
+<main>
+  <a href="mtb/index.html"><img src="mtb.jpg" alt=""><div><b>MTB Cycle Game</b><span>Mountain bike racing on six tracks</span></div></a>
+  <a href="bengaluru/index.html"><img src="bengaluru.jpg" alt=""><div><b>Namma Bengaluru Racing</b><span>Cars, traffic and police on MG Road</span></div></a>
+  <a href="auto/index.html"><img src="auto.jpg" alt=""><div><b>Auto Rickshaw Rush</b><span>Passengers, cows and potholes</span></div></a>
+</main>
+<script>
+var cards = [].slice.call(document.querySelectorAll('a')), tv = /[?&]tv/.test(location.search), last = 0;
+try { last = +localStorage.getItem('hub-last') || 0; } catch (e) { /* storage is off */ }
+cards.forEach(function (a, i) {
+  if (tv) a.href += '?tv';
+  a.onclick = function () { a.className = 'busy'; try { localStorage.setItem('hub-last', i); } catch (e) { /* storage is off */ } };
+});
+addEventListener('pageshow', function () { cards.forEach(function (a) { a.className = ''; }); });
+var now = Math.max(0, Math.min(last, cards.length - 1));
+var bar = document.getElementById('update'); function onBar() { return !bar.hidden && document.activeElement === bar; }
+// The update button sits above the cards: up reaches it, any other direction goes back to the games
+function move(d) {
+  var tall = matchMedia('(max-width: 640px) and (orientation: portrait)').matches, back = d === 'left' || d === 'up';
+  if (onBar()) { if (!back) pick(now); return; }
+  if (d === 'up' && !bar.hidden && (!tall || now === 0)) bar.focus(); else if (tall || d === 'left' || d === 'right') pick(now + (back ? -1 : 1));
+}
+function pick(i) { now = Math.max(0, Math.min(cards.length - 1, i)); cards[now].focus(); }
+cards.forEach(function (a, i) { a.addEventListener('focus', function () { now = i; }); });
+if (tv || !matchMedia('(pointer: coarse)').matches) pick(now);
+var gone = false; function go() { if (!gone) { gone = true; setTimeout(function () { gone = false; }, 800); (onBar() ? bar : cards[now]).click(); } }
+addEventListener('keydown', function (e) {
+  var k = e.key; if (/^Arrow/.test(k)) move(k.slice(5).toLowerCase()); else return; e.preventDefault();
+});
+// Controllers: the app sends the buttons itself, a browser has to be asked
+window.mtbKey = function (c, down) { if (down) { var d = { 19: 'up', 20: 'down', 21: 'left', 22: 'right', 102: 'left', 103: 'right' }[c]; if (d) move(d); else if ([96, 23, 108, 188, 197].indexOf(c) >= 0) go(); } return true; };
+var side = 0; function lean(v, tall) { var s = v > .6 ? 1 : v < -.6 ? -1 : Math.abs(v) < .3 ? 0 : side; if (s !== side) { side = s; if (s) move(tall ? (s < 0 ? 'up' : 'down') : s < 0 ? 'left' : 'right'); } }
+window.mtbAxes = function (x, y, z, rz, hx, hy) { if (Math.abs(hx) > .5) lean(hx); else if (Math.abs(hy) > .5) lean(hy, true); else if (Math.abs(x) > Math.abs(y)) lean(x); else lean(y, true); };
+window.mtbDisconnect = function () { side = 0; };
+var was = true; if (location.hostname !== 'appassets.androidplatform.net') (function poll() {
+  requestAnimationFrame(poll); var p = null; try { p = [].slice.call(navigator.getGamepads ? navigator.getGamepads() : []).filter(Boolean)[0]; } catch (e) { /* blocked */ } if (!p) { was = false; side = 0; return; }
+  var b = function (i) { return p.buttons[i] && p.buttons[i].pressed; }; var u = b(12) ? -1 : b(13) ? 1 : 0, l = b(14) ? -1 : b(15) ? 1 : 0, x = p.axes[0] || 0, y = p.axes[1] || 0; if (l) lean(l); else if (u) lean(u, true); else if (Math.abs(x) >= Math.abs(y)) lean(x); else lean(y, true); var ok = !!(b(0) || b(9)); if (ok && !was) go(); was = ok;
+})();
+
+// In the Android app: is there a newer release on GitHub? Its tag is v1.<number> and the APK is attached to it.
+var REPO = 'https://api.github.com/repos/jalal1985khan/games/releases/latest', found = null;
+function newer(r, mine) {
+  var m = /^v?1\.(\d+)$/.exec(r && r.tag_name || ''), f = (r && r.assets || []).filter(function (a) { return /\.apk$/i.test(a.name) && a.state === 'uploaded'; })[0];
+  return m && f && +m[1] > mine ? { n: +m[1], url: f.browser_download_url } : null;
+}
+function label(t) { bar.textContent = t; bar.hidden = false; }
+window.appUpdate = function (s) {
+  if (/^\d+$/.test(s)) return label('Downloading ' + s + '%');
+  var say = { install: 'Choose Install on the next screen', allow: 'Allow this app to install updates, then come back', denied: 'Not allowed yet. Try again', stopped: 'Update cancelled. Try again', space: 'Not enough space. Free some and try again', failed: 'Update failed. Try again' }[s];
+  if (say) label(say);
+};
+if (window.App && App.version) (function () {
+  var mine = App.version(), show = function (r) { found = newer(r, mine); if (found && !App.state()) label('Update to version 1.' + found.n); };
+  bar.onclick = function () { if (found && !App.state()) App.update(found.url); };
+  if (App.state()) appUpdate(App.state());
+  var old = null; try { old = JSON.parse(localStorage.getItem('hub-release')); } catch (e) { /* none */ }
+  if (old && old.r) show(old.r);
+  if (old && Math.abs(Date.now() - old.t) < 6e5) return; // GitHub allows 60 questions an hour
+  fetch(REPO).then(function (a) { return a.ok ? a.json() : a.status === 404 ? {} : null; }).then(function (r) {
+    if (!r) return; var small = { tag_name: r.tag_name, assets: (r.assets || []).map(function (a) { return { name: a.name, state: a.state, browser_download_url: a.browser_download_url }; }) };
+    try { localStorage.setItem('hub-release', JSON.stringify({ t: Date.now(), r: small })); } catch (e) { /* storage is off */ }
+    show(small);
+  }).catch(function () { /* offline: play on */ });
+})();
+</script>
+</body>
+</html>

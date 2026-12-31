@@ -18,16 +18,31 @@ const LITE = [
   { ratio: 1.25, small: 0.6, far: 0.5, close: false, shadowEvery: 2 },
 ];
 
+// TVs have weak chips behind a big screen: far fewer polygons, and the power saved goes into a sharper picture.
+// `lines` is the height the game is drawn at.
+const TV = [
+  { lines: 480, small: 0.3, far: 0.25, close: false, shadowEvery: 3 },
+  { lines: 540, small: 0.35, far: 0.3, close: false, shadowEvery: 3 },
+  { lines: 720, small: 0.45, far: 0.35, close: false, shadowEvery: 3 },
+  { lines: 900, small: 0.55, far: 0.4, close: false, shadowEvery: 2 },
+  { lines: 1080, small: 0.6, far: 0.5, close: false, shadowEvery: 2 },
+];
+
 export class Quality {
-  constructor(saved, savedLite, onChange) {
+  constructor(saved, savedLite, onChange, mode = 'auto', flat = true) {
     const cores = navigator.hardwareConcurrency || 4, mem = navigator.deviceMemory || 4;
     this.lite = savedLite ?? (isTV || (isMobile && (cores < 8 || mem < 6)));
-    this.tiers = this.lite ? LITE : TIERS; this.max = this.lite || isMobile ? 2 : 3;
-    const guess = this.lite ? 1 : 2;
+    this.tv = isTV && this.lite; this.tiers = this.tv ? TV : this.lite ? LITE : TIERS; this.max = this.tv ? 4 : this.lite || isMobile ? 2 : 3;
+    const guess = this.lite && !this.tv ? 1 : 2;
+    this.slow = flat; this.mode = mode;
     this.tier = Math.min(this.max, Number.isInteger(saved) ? Math.max(0, saved) : guess);
     this.onChange = onChange; this.reset();
   }
   get now() { return this.tiers[this.tier]; }
+  get ratio() { return Math.min(devicePixelRatio, this.now.lines ? this.now.lines / innerHeight : this.now.ratio); }
+  get flat() { return this.tv && this.mode !== 'sharp' && (this.mode === 'smooth' || this.slow); } // no real-time shadows
+  // The player's choice on a TV
+  choose(mode) { this.mode = mode; this.slow = true; this.max = mode === 'smooth' ? 1 : 4; this.set(mode === 'smooth' ? 1 : mode === 'sharp' ? 4 : 2); }
   reset() { this.t = -1.2; this.n = 0; this.good = 0; } // skip the first moments after a load
   // Called with every real frame time while riding
   sample(dt) {
@@ -36,6 +51,17 @@ export class Quality {
     if (this.t < 1.2) return;
     const fps = this.n / this.t;
     this.t = 0; this.n = 0; this.fps = fps;
+    if (this.tv) {
+      if (this.mode === 'sharp') return;
+      if (fps < 42 && !this.slow) this.slow = true;
+      if (fps < 42 && this.tier > 0) { this.max = this.tier - 1; this.set(fps < 28 ? Math.max(0, this.tier - 2) : this.tier - 1); }
+      else if (fps > 48) {
+        if (++this.good >= 4 && this.tier < this.max) this.set(this.tier + 1);
+        else if (this.good === 8 && this.tier === 4 && this.slow) { this.slow = false; this.onChange(4); } // a strong TV: real-time shadows from the next race on
+      }
+      else this.good = 0;
+      return;
+    }
     if (fps < 34 && !this.lite && this.tier <= 1 && !this.wantLite) { this.wantLite = true; this.onChange(this.tier); } // next time, start in the light mode
     if (fps < (this.lite ? 44 : 50) && this.tier > 0) { this.max = this.tier - 1; this.set(fps < 28 ? Math.max(0, this.tier - 2) : this.tier - 1); }
     else if (fps > (this.lite ? 51 : 57)) { if (++this.good >= 5 && this.tier < this.max) this.set(this.tier + 1); }
