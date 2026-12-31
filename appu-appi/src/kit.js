@@ -5,7 +5,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { isMobile, isTV } from './device.js';
 
 export const fine = !isTV;
-export const lod = { n: isTV ? 0.55 : isMobile ? 0.75 : 1, round: fine }; // scenery lowers this for itself: there is far more of it than of karts
+export const lod = { n: isTV ? 0.68 : isMobile ? 0.9 : 1, round: fine }; // scenery lowers this for itself: there is far more of it than of karts
 export const seg = (n) => Math.max(Math.min(n, 5), Math.round(n * lod.n)); // rounder on phones and laptops than on a TV
 const C = new THREE.Color(), D = new THREE.Color(), V = new THREE.Vector3(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3();
 
@@ -23,6 +23,12 @@ export const rod = (r0, r1, h, n = 12) => new THREE.CylinderGeometry(r0, r1, h, 
 export const cone = (r, h, n = 12) => new THREE.ConeGeometry(r, h, seg(n));
 export const ring = (r, t, n = 20, m = 8, arc = Math.PI * 2) => new THREE.TorusGeometry(r, t, seg(m), seg(n), arc);
 
+// Painted-in depth: undersides and the parts close to the ground are darker, tops a little lighter. Free while playing.
+function shade(g, floor) {
+  const p = g.attributes.position, q = g.attributes.normal, c = g.attributes.color; if (!q) return;
+  for (let i = 0; i < p.count; i++) { const n = q.getY(i), h = clamp01((p.getY(i) - floor) / 0.9), k = (0.9 + 0.13 * n) * (0.8 + 0.2 * h); c.setXYZ(i, c.getX(i) * k, c.getY(i) * k, c.getZ(i) * (k + (1 - k) * 0.12)); } // the shade is slightly blue
+}
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
 export class Kit {
   constructor() { this.list = []; this.base = new THREE.Matrix4(); }
   // Everything added after this stands at x, y, z, turned by r and scaled by s
@@ -33,7 +39,7 @@ export class Kit {
     C.set(color); const col = new Float32Array(n * 3);
     if (o.to) { D.set(o.to); g.computeBoundingBox(); const { min, max } = g.boundingBox; for (let i = 0; i < n; i++) { const t = (g.attributes.position.getY(i) - min.y) / (max.y - min.y || 1); col[i * 3] = C.r + (D.r - C.r) * t; col[i * 3 + 1] = C.g + (D.g - C.g) * t; col[i * 3 + 2] = C.b + (D.b - C.b) * t; } } else for (let i = 0; i < n; i++) { col[i * 3] = C.r; col[i * 3 + 1] = C.g; col[i * 3 + 2] = C.b; }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    const s = o.s ?? 1; M.compose(P.set(...(o.p || [0, 0, 0])), Q.setFromEuler(E.set(...(o.r || [0, 0, 0]))), typeof s === 'number' ? S.setScalar(s) : S.set(...s)); g.applyMatrix4(M).applyMatrix4(this.base); this.list.push(g); return this;
+    const s = o.s ?? 1; M.compose(P.set(...(o.p || [0, 0, 0])), Q.setFromEuler(E.set(...(o.r || [0, 0, 0]))), typeof s === 'number' ? S.setScalar(s) : S.set(...s)); g.applyMatrix4(M).applyMatrix4(this.base); shade(g, this.base.elements[13]); this.list.push(g); return this;
   }
   both(geo, color, o) { const [x, y, z] = o.p, [a, b, c] = o.r || [0, 0, 0]; this.add(geo, color, o); return this.add(geo, color, { ...o, p: [-x, y, z], r: [a, -b, -c] }); } // left and right
   geometry() { const g = mergeGeometries(this.list); this.list.length = 0; return g; }

@@ -183,8 +183,9 @@ void main() {
 }
 
 // ---------- colour grade: film curve, cool shadows, warm light, richer dull colours. It runs inside each material, so there is no extra pass.
-export function grade(renderer) {
-  const a = THREE.ShaderChunk.tonemapping_pars_fragment, b = a.replace(/vec3 CustomToneMapping\(\s*vec3 color\s*\)\s*\{[^}]*\}/, /* glsl */ `vec3 CustomToneMapping(vec3 color) {
+export function grade(renderer, short = false) {
+  const a = THREE.ShaderChunk.tonemapping_pars_fragment, b = a.replace(/vec3 CustomToneMapping\(\s*vec3 color\s*\)\s*\{[^}]*\}/, short ? /* glsl */ `vec3 CustomToneMapping(vec3 color) { // a TV: contrast, warm light and cool shade in a few sums
+  vec3 g = sqrt(clamp(color, 0., 1.)); float l = dot(g, vec3(.3, .59, .11)); g = mix(vec3(l), g, 1.1); g = mix(g, g * g * (3. - 2. * g), .38) * mix(vec3(.94, .99, 1.07), vec3(1.03, 1., .96), l); return g * g; }` : /* glsl */ `vec3 CustomToneMapping(vec3 color) {
   vec3 x = max(color * toneMappingExposure, 0.); float l = max(dot(x, vec3(.2126, .7152, .0722)), 1e-4), t = (l * (2.51 * l + .03)) / (l * (2.43 * l + .59) + .14);
   vec3 p = (x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), c = clamp(mix(x * t / l, p, .65), 0., 1.); float g = dot(c, vec3(.2126, .7152, .0722));
   c *= mix(vec3(.9, .99, 1.1), vec3(1.05, 1., .93), smoothstep(.02, .5, g)); c = mix(c, c * c * (3. - 2. * c), .45); float s = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));

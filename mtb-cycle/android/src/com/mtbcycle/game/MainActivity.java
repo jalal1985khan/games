@@ -1,5 +1,6 @@
 package com.mtbcycle.game;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.UiModeManager;
 import android.content.pm.ActivityInfo;
@@ -15,7 +16,9 @@ import android.hardware.input.InputManager;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
+import android.webkit.PermissionRequest;
 import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -31,6 +34,13 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
   private Updater updater;
   private InputManager inputs;
   private int activeDevice = -1;
+  private static final int MIC = 7;
+  private PermissionRequest asking; // the page waits here while Android asks for the microphone
+  @Override public void onRequestPermissionsResult(int code, String[] names, int[] results) {
+    if (code != MIC || asking == null) return;
+    PermissionRequest r = asking; asking = null;
+    if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) r.grant(r.getResources()); else r.deny();
+  }
   @Override public void onInputDeviceAdded(int id) {}
   @Override public void onInputDeviceChanged(int id) {}
   @Override public void onInputDeviceRemoved(int id) {
@@ -78,6 +88,15 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
       }
       @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !HOST.equals(r.getUrl().getHost()); } // only between the menu and the games inside the app
       @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { recreate(); return true; }
+    });
+    web.setWebChromeClient(new WebChromeClient() { // the microphone, for the duck that jumps when you quack; nothing else is ever allowed
+      @Override public void onPermissionRequest(PermissionRequest r) {
+        if (!HOST.equals(r.getOrigin().getHost()) || r.getResources().length != 1 || !PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r.getResources()[0])) { r.deny(); return; }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) { r.grant(r.getResources()); return; }
+        if (asking != null) asking.deny();
+        asking = r; requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, MIC);
+      }
+      @Override public void onPermissionRequestCanceled(PermissionRequest r) { if (asking == r) asking = null; }
     });
     updater = new Updater(this, web); web.addJavascriptInterface(updater, "App"); // only the pages packed in this app are ever opened
     setContentView(web);

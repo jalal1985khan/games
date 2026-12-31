@@ -56,18 +56,19 @@ const BIG = { park: [[wheelRide, 7], [slide, 3]], school: [[schoolHouse, 10.5], 
 // ---------- shop signs and the start banner share one picture
 const SIGNS = ['ಚಹಾ  CHAI ADDA', 'DOSA CORNER', 'ಹೂವು  FLOWERS', 'RAJU SWEETS', 'TOY SHOP', 'BOOK HOUSE', 'KITE KING', 'ಹಣ್ಣು  FRUITS', 'CYCLE MART', 'ICE CREAM'];
 let signMap = null;
+export const track0 = { banner: 'APPU  APPI  KART' }; // the words over the start line
 export class Signs {
   constructor() { this.pos = []; this.uv = []; this.ix = []; }
   add(m, i, w, h, [x, y, z], back = false) { const v = new THREE.Vector3(), n = this.pos.length / 3, s = back ? -1 : 1; for (const [a, b, u, t] of [[-1, -1, 0, 0], [1, -1, 1, 0], [1, 1, 1, 1], [-1, 1, 0, 1]]) { v.set(x + a * s * w / 2, y + b * h / 2, z).applyMatrix4(m); this.pos.push(v.x, v.y, v.z); if (i < 0) this.uv.push(u, t * 0.166); else this.uv.push((i % 2) / 2 + u / 2, 1 - (Math.floor(i / 2) + 1 - t) / 6); } this.ix.push(n, n + 1, n + 2, n, n + 2, n + 3); }
   mesh() {
-    signMap ||= canvas(1024, 768, (c) => { c.textAlign = 'center'; c.textBaseline = 'middle'; const bg = ['#d93636', '#1f5fc4', '#8a2fae', '#e07a10', '#0f9a6a', '#7a4a20', '#e0408a', '#2f8f2f', '#1d3a66', '#ff6fae']; SIGNS.forEach((t, i) => { const x = (i % 2) * 512, y = Math.floor(i / 2) * 128; c.fillStyle = bg[i]; c.fillRect(x, y, 512, 128); c.strokeStyle = '#ffe9a8'; c.lineWidth = 7; c.strokeRect(x + 9, y + 9, 494, 110); c.fillStyle = '#fff'; c.font = '800 58px "Baloo 2", "Noto Sans Kannada", sans-serif'; c.fillText(t, x + 256, y + 70, 450); }); const g = c.createLinearGradient(0, 0, 1024, 0); g.addColorStop(0, '#0f6fe8'); g.addColorStop(0.5, '#7a4ce0'); g.addColorStop(1, '#ff4f9a'); c.fillStyle = g; c.fillRect(0, 640, 1024, 128); c.fillStyle = '#fff'; c.font = '800 92px "Baloo 2", sans-serif'; c.fillText('APPU  APPI  KART', 512, 712, 960); });
+    signMap ||= canvas(1024, 768, (c) => { c.textAlign = 'center'; c.textBaseline = 'middle'; const bg = ['#d93636', '#1f5fc4', '#8a2fae', '#e07a10', '#0f9a6a', '#7a4a20', '#e0408a', '#2f8f2f', '#1d3a66', '#ff6fae']; SIGNS.forEach((t, i) => { const x = (i % 2) * 512, y = Math.floor(i / 2) * 128; c.fillStyle = bg[i]; c.fillRect(x, y, 512, 128); c.strokeStyle = '#ffe9a8'; c.lineWidth = 7; c.strokeRect(x + 9, y + 9, 494, 110); c.fillStyle = '#fff'; c.font = '800 58px "Baloo 2", "Noto Sans Kannada", sans-serif'; c.fillText(t, x + 256, y + 70, 450); }); const g = c.createLinearGradient(0, 0, 1024, 0); g.addColorStop(0, '#0f6fe8'); g.addColorStop(0.5, '#7a4ce0'); g.addColorStop(1, '#ff4f9a'); c.fillStyle = g; c.fillRect(0, 640, 1024, 128); c.fillStyle = '#fff'; c.font = '800 92px "Baloo 2", sans-serif'; c.fillText(track0.banner, 512, 712, 960); });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2)); g.setIndex(this.ix); g.computeVertexNormals(); return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: signMap }));
   }
 }
 
 // ---------- the place itself
 // river: for flying. Water in place of the road, nothing hangs over it.
-export const thin = (f) => { const was = { ...lod }; Object.assign(lod, isMobile ? { n: 0.55, round: false } : isTV ? { n: 0.45 } : { n: 0.8, round: false }); try { return f(); } finally { Object.assign(lod, was); } };
+export const thin = (f) => { const was = { ...lod }; Object.assign(lod, isMobile ? { n: 0.66, round: false } : isTV ? { n: 0.5 } : { n: 0.8, round: false }); try { return f(); } finally { Object.assign(lod, was); } };
 export const buildWorld = (track, river = false) => thin(() => make(track, river));
 function make(track, river) {
   const id = track.def.id, th = THEME[id], root = new THREE.Group(), r = rand(id.length * 97 + 5), signs = new Signs(), N = track.n, C = new THREE.Color(), cells = new Map(), mesh = (g, m) => { const q = new THREE.Mesh(g, m); q.receiveShadow = fine; root.add(q); return q; };

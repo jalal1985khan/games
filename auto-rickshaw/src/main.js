@@ -18,7 +18,7 @@ const shared = read('mtb-save'), pad = new Pad(shared.pad, shared.feel), sound =
 // ---------- picture
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: isTV ? (save.lines ?? 2) >= 3 : !isMobile, powerPreference: 'high-performance' });
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(60, 1, 0.3, 420);
-const fine = !isTV; if (fine) { grade(renderer); makeFine(rich(bend)); cam.layers.enable(1); }
+const fine = !isTV; grade(renderer, !fine); if (fine) { makeFine(rich(bend)); cam.layers.enable(1); }
 const mirror = fine ? new Mirror() : null;
 const sharp = new Sharpness(isTV ? save.lines : save.sharp, (i) => { save[isTV ? 'lines' : 'sharp'] = i; keep(); resize(); });
 function resize() { renderer.setPixelRatio(sharp.ratio); renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); if (fine) { const c = renderer.domElement; mirror.size(c.width, c.height); U.wet.value = sharp.i ? 1 : 0; } }
@@ -26,7 +26,7 @@ addEventListener('resize', resize);
 const sun = new THREE.DirectionalLight('#fff', 2.6), hemi = new THREE.HemisphereLight('#fff', '#a89070', 2); sun.position.set(-0.5, 0.9, 0.55); scene.add(sun, hemi);
 scene.fog = new THREE.Fog('#fff', 60, 215);
 const skyU = { top: { value: new THREE.Color() }, low: { value: scene.fog.color } };
-const sky = fine ? skyDome() : new THREE.Mesh(new THREE.SphereGeometry(380, 16, 10), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: skyU, vertexShader: 'varying float h; void main(){ h = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'uniform vec3 top, low; varying float h; void main(){ gl_FragColor = vec4(mix(low, top, smoothstep(-.02, .5, h)), 1.);\n#include <colorspace_fragment>\n}' })); sky.renderOrder = 5; if (fine) sky.layers.set(1); scene.add(sky);
+const sky = fine ? skyDome() : new THREE.Mesh(new THREE.SphereGeometry(380, 16, 10), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: skyU, vertexShader: 'varying float h; void main(){ h = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'uniform vec3 top, low; varying float h; void main(){ gl_FragColor = vec4(mix(low, top, smoothstep(-.02, .5, h)), 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' })); sky.renderOrder = 5; if (fine) sky.layers.set(1); scene.add(sky);
 // The light changes as the day goes on: noon, golden hour, dusk, morning
 const DAY = [['#4aa3e8', '#d8ecf2', '#fff4dc', 2.7, 2.1], ['#5a8fd0', '#ffd9a0', '#ffc27a', 2.8, 1.8], ['#3a3f86', '#f49a78', '#ff9a78', 1.8, 1.5], ['#6fb4e6', '#f6e3d6', '#ffe6c8', 2.5, 2.0]].map(([a, b, c, i, h]) => [new THREE.Color(a), new THREE.Color(b), new THREE.Color(c), i, h]);
 function light(s) { const q = s / 900, i = Math.floor(q) % 4, t = clamp((q % 1 - 0.7) / 0.3, 0, 1), A = DAY[i], B = DAY[(i + 1) % 4]; skyU.top.value.lerpColors(A[0], B[0], t); scene.fog.color.lerpColors(A[1], B[1], t); sun.color.lerpColors(A[2], B[2], t); sun.intensity = lerp(A[3], B[3], t); hemi.intensity = lerp(A[4], B[4], t);

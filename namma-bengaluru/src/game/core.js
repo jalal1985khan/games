@@ -69,7 +69,7 @@ export const NOISE = { uNz: { value: LITE ? nz() : null } };
 export const VN_LITE = 'uniform sampler2D uNz; float vn(vec2 p){ vec2 i=floor(p),f=fract(p); return texture2D(uNz,(i+f*f*(3.-2.*f)+.5)/256.).r; }';
 const GLSL_LITE = 'uniform vec3 uFogC,uSunC;' + GLSL_WORLD.replace(/float vn\(vec2 p\)[^\n]*/, VN_LITE).replace(/vec3 lampLight\(\)[^\n]*/, 'vec3 lampLight(){ if(uNight<.01) return vec3(0.); vec3 l=texture2D(uLamp,(vWP.xz-uLampRect.xy)/uLampRect.zw).rgb; return l*l*(1.-smoothstep(4.,11.,vWP.y))*uNight*2.2; }').replace(/float fbm\(vec2 p\)[^\n]*/, 'float fbm(vec2 p){return vn(p);}');
 // The film look (ACES) and the screen's own curve in one short formula, fitted to within about 1 step of 255. The long way cost a TV 5 ms a picture
-const TONE = 'vec3 quickTone(vec3 c){ c*=toneMappingExposure; vec3 x=sqrt(max(mix(c,vec3(dot(c,vec3(.3,.6,.1))),.1378),0.)); return clamp(x*(1.5535*x-.0478)/(x*(1.5999*x-.2411)+.3288),0.,1.); }\n';
+const TONE = 'vec3 quickTone(vec3 c){ c*=toneMappingExposure; vec3 x=sqrt(max(mix(c,vec3(dot(c,vec3(.3,.6,.1))),.1378),0.)); x=clamp(x*(1.5535*x-.0478)/(x*(1.5999*x-.2411)+.3288),0.,1.); float l=dot(x,vec3(.3,.59,.11)); x=mix(vec3(l),x,1.1); x=mix(x,x*x*(3.-2.*x),.26); return x*mix(vec3(.965,1.,1.045),vec3(1.03,1.,.96),l); }\n';
 const TONED = '\ngl_FragColor.rgb=quickTone(gl_FragColor.rgb);\n';
 // On a TV the big surfaces are worked out in half precision; places on the map stay exact
 const BIG = /^(road|foot|block|grass|kerb|mark|facades|std|leaf)$/;

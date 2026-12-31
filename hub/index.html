@@ -23,10 +23,11 @@ a.busy { opacity: .6; }
 #update { display: block; margin: 0 auto 16px; padding: 14px 28px; border: 0; border-radius: 999px; background: #ffb21a; color: #14100a; font: inherit; font-weight: 800; outline: 0; cursor: pointer; }
 #update[hidden] { display: none; }
 #update:focus, #update:hover { box-shadow: 0 0 0 4px #0b0e14, 0 0 0 8px #fff; }
+@media (orientation: landscape) { a { width: calc(20% - 20px); } a b { font-size: 21px; } a div { padding: 60px 15px 15px; } }
 @media (max-width: 1100px) and (orientation: portrait) { a { width: calc(50% - 20px); } }
 @media (max-width: 640px) and (orientation: portrait) { body { padding: 16px; } main { flex-direction: column; flex-wrap: nowrap; } a { width: 100%; margin: 7px 0; } a:before { padding-top: 44%; } }
-@media (max-height: 680px) and (min-height: 421px) and (orientation: landscape) { body { padding: 10px; } h1 { margin-bottom: 8px; } main { max-width: 1060px; } a { width: calc(25% - 14px); margin: 7px; } a:before { padding-top: 74%; } a div { padding: 50px 13px 12px; } a b { font-size: 20px; } a span { font-size: 14px; line-height: 1.2; display: block; margin-top: 3px; } }
-@media (max-height: 420px) { h1 { font-size: 20px; margin-bottom: 6px; } body { padding: 8px 24px; } main { max-width: 860px; } a { width: calc(25% - 12px); margin: 6px; } a div { padding: 34px 10px 8px; } a b { font-size: 16px; } a span { font-size: 13px; } }
+@media (max-height: 680px) and (min-height: 421px) and (orientation: landscape) { body { padding: 10px; } h1 { margin-bottom: 8px; } main { max-width: 1160px; } a { width: calc(20% - 14px); margin: 7px; } a:before { padding-top: 104%; } a div { padding: 50px 13px 12px; } a b { font-size: 20px; } a span { font-size: 14px; line-height: 1.2; display: block; margin-top: 3px; } }
+@media (max-height: 420px) { h1 { font-size: 20px; margin-bottom: 6px; } body { padding: 8px 24px; } main { max-width: 860px; } a { width: calc(20% - 12px); margin: 6px; } a:before { padding-top: 80%; } a div { padding: 34px 10px 8px; } a b { font-size: 16px; } a span { display: none; } }
 @media (prefers-reduced-motion: reduce) { a { transition: none; } }
 </style>
 </head>
@@ -42,6 +43,7 @@ a.busy { opacity: .6; }
   <a href="kart/index.html"><img src="kart.jpg" alt=""><div><b>Appu Appi Kart</b><span>One or two players, four fun tracks</span></div></a>
   <a href="adventure/index.html"><img src="adventure.jpg" alt=""><div><b>Appu Appi Adventure</b><span>Run, jump and solve puzzles</span></div></a>
   <a href="udaan/index.html"><img src="udaan.jpg" alt=""><div><b>Appu Appi Udaan</b><span>Fly your plane through the rings</span></div></a>
+  <a href="duck/index.html"><img src="duck.jpg" alt=""><div><b>Duck Quack</b><span>Quack to make the duck jump</span></div></a>
 </main>
 <script>
 var cards = [].slice.call(document.querySelectorAll('a')), tv = /[?&]tv/.test(location.search), last = 0;

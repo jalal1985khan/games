@@ -1,5 +1,6 @@
 import '@fontsource/baloo-2/600.css'; import '@fontsource/baloo-2/700.css'; import '@fontsource/baloo-2/800.css'; import './style.css';
 import * as THREE from 'three';
+import { grade } from './grade.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import facesA from './art/appu-faces.webp'; import facesB from './art/appi-faces.webp'; import waveA from './art/appu-wave.webp'; import waveB from './art/appi-wave.webp'; import logoA from './art/appu-logo.webp'; import logoB from './art/appi-logo.webp';
 import { isMobile, isTV, Sharpness } from './device.js';
@@ -19,7 +20,7 @@ const shared = read('mtb-save'), sound = new Sound(); sound.muted = save.muted;
 const clock = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`, TH = ['', 'st', 'nd', 'rd', 'th'], ICON = { turbo: '🚀', banana: '🍌', shield: '🛡️', ball: '⚽' };
 
 // ---------- picture
-const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: isTV ? (save.lines ?? 2) >= 3 : !isMobile, powerPreference: 'high-performance' }); renderer.autoClear = false;
+const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: isTV ? (save.lines ?? 2) >= 3 : !isMobile, powerPreference: 'high-performance' }); renderer.autoClear = false; grade(renderer);
 const scene = new THREE.Scene(), cams = [0, 1].map(() => Object.assign(new THREE.PerspectiveCamera(62, 1, 0.3, 420), { h: 0, y: 0, kick: 0 }));
 if (fine) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; }
 const sharp = new Sharpness(isTV ? save.lines : save.sharp, (i) => { save[isTV ? 'lines' : 'sharp'] = i; keep(); resize(); });
@@ -27,7 +28,7 @@ function resize() { renderer.setPixelRatio(sharp.ratio); renderer.setSize(innerW
 const sun = new THREE.DirectionalLight('#fff', fine ? 2.5 : 2.5), hemi = new THREE.HemisphereLight('#e6f4ff', '#b9a68c', fine ? 0.85 : 1.6); scene.add(sun, sun.target, hemi); scene.fog = new THREE.Fog('#fff', 110, 330); const SUN = new THREE.Vector3(24, 46, 30);
 if (fine) { sun.castShadow = true; sun.shadow.mapSize.set(isMobile ? 1024 : 2048, isMobile ? 1024 : 2048); const s = sun.shadow.camera; s.left = s.bottom = -34; s.right = s.top = 34; s.near = 1; s.far = 140; sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.05; sun.shadow.intensity = 0.62; }
 const skyU = { top: { value: new THREE.Color() }, low: { value: new THREE.Color() } };
-const sky = new THREE.Mesh(new THREE.SphereGeometry(390, 18, 12), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: skyU, vertexShader: 'varying float h; void main(){ h = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'uniform vec3 top, low; varying float h; void main(){ gl_FragColor = vec4(mix(low, top, smoothstep(.0, .55, h)), 1.);\n#include <colorspace_fragment>\n}' })); sky.renderOrder = -5; sky.frustumCulled = false; scene.add(sky);
+const sky = new THREE.Mesh(new THREE.SphereGeometry(390, 18, 12), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: skyU, vertexShader: 'varying float h; void main(){ h = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'uniform vec3 top, low; varying float h; void main(){ gl_FragColor = vec4(mix(low, top, smoothstep(.0, .55, h)), 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' })); sky.renderOrder = -5; sky.frustumCulled = false; scene.add(sky);
 
 let track, world, race, racers, gifts, coins, peels, balls, shades, puffs; const dots = [], M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), V = new THREE.Vector3();
 const many = (geo, mat, n) => { const m = new THREE.InstancedMesh(geo, mat, n); m.count = 0; m.frustumCulled = false; scene.add(m); return m; };
