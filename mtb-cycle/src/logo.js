@@ -1,3 +1,4 @@
+import { GAME } from './game.js';
 import { rng } from './noise.js';
 
 // Brush-lettered title, painted on a canvas so it stays original and sharp at any size
@@ -26,7 +27,7 @@ export function drawLogo(cv) {
     c.fillStyle = col; c.strokeStyle = col; c.lineWidth = 9; c.fillText(t, 0, 0); c.strokeText(t, 0, 0);
     c.restore();
   };
-  word('MTB', 720, 385, 360, '#fff', 1.02); word('CYCLE', 520, 600, 205, '#ffd60a', 0.98); word('GAME', 1085, 595, 165, '#fff', 0.98);
+  const [one, two, three] = GAME.logo; word(one, 720, 385, one.length > 3 ? 285 : 360, '#fff', 1.02); word(two, two.length > 4 ? 520 : 470, 600, 205, '#ffd60a', 0.98); word(three, two.length > 4 ? 1085 : 1010, 595, three.length > 4 ? 172 : 185, '#fff', 0.98);
   c.fillStyle = '#0a0a0b'; c.font = 'italic 700 74px "Barlow Condensed", sans-serif'; c.textAlign = 'center';
   c.fillText('RIDE  •  RACE  •  EXPLORE', 778, 728);
 }

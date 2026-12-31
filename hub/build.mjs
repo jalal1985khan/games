@@ -4,12 +4,14 @@ import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 
 const root = path.resolve(import.meta.dirname, '..'), out = path.resolve(process.argv[2] || path.join(root, 'hub/dist'));
-const games = { mtb: 'mtb-cycle', bengaluru: 'namma-bengaluru', auto: 'auto-rickshaw' };
+const games = { mtb: 'mtb-cycle', bengaluru: 'namma-bengaluru', auto: 'auto-rickshaw' }, twins = { atc: 'mtb-cycle', moto: 'mtb-cycle' }; // twins: the bike game's engine with other machines and tracks
 for (const dir of Object.values(games)) {
   if (!existsSync(path.join(root, dir, 'node_modules'))) execSync('npm ci --include=dev --no-audit --no-fund', { cwd: path.join(root, dir), stdio: 'inherit' });
   execSync('npx vite build --logLevel warn --outDir dist', { cwd: path.join(root, dir), stdio: 'inherit' });
 }
+for (const [name, dir] of Object.entries(twins)) execSync(`npx vite build --logLevel warn --outDir dist-${name}`, { cwd: path.join(root, dir), stdio: 'inherit', env: { ...process.env, VITE_GAME: name } });
 rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
-for (const f of ['index.html', 'mtb.jpg', 'bengaluru.jpg', 'auto.jpg']) cpSync(path.join(root, 'hub', f), path.join(out, f));
+for (const f of ['index.html', 'mtb.jpg', 'bengaluru.jpg', 'auto.jpg', 'atc.jpg', 'moto.jpg']) cpSync(path.join(root, 'hub', f), path.join(out, f));
 for (const [name, dir] of Object.entries(games)) cpSync(path.join(root, dir, 'dist'), path.join(out, name), { recursive: true });
+for (const [name, dir] of Object.entries(twins)) cpSync(path.join(root, dir, `dist-${name}`), path.join(out, name), { recursive: true });
 console.log('Built', out);

@@ -4,6 +4,7 @@ import '@fontsource/barlow-condensed/latin-700.css';
 import '@fontsource/barlow-condensed/latin-700-italic.css';
 import './style.css';
 import * as THREE from 'three';
+import { GAME } from './game.js';
 import { metres, standings } from './standings.js';
 import { LEVELS, TRACKS, Track } from './track.js';
 import { isMobile, isTV, Quality } from './device.js';
@@ -15,6 +16,7 @@ import { World } from './world.js';
 import { trackArt } from './art.js';
 import * as board from './board.js';
 import { setLite } from './pbr.js';
+import { setFlat } from './flat.js';
 import { POWER } from './pickups.js';
 import { Dust } from './dust.js';
 import { installGrade } from './grade.js';
@@ -27,14 +29,19 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------- saved progress
 const save = { coins: 0, owned: ['red'], skin: 'red', track: 0, mode: 'race', level: 'medium', best: {}, muted: false, seen: false, lite: null, name: '', player: '', sent: {}, pad: {}, feel: 'normal', gfx: 'auto', touch: 'buttons', flat: true };
-try { Object.assign(save, JSON.parse(localStorage.getItem('mtb-save') || '{}')); } catch { /* private mode: play without saving */ }
+try { Object.assign(save, JSON.parse(localStorage.getItem(GAME.save) || '{}')); } catch { /* private mode: play without saving */ }
+if (GAME.engine) { // one name, one set of controls and one TV setting for all three
+  let first = {}; try { first = JSON.parse(localStorage.getItem('mtb-save') || '{}'); } catch { /* none */ }
+  if (!save.name) save.name = first.name || '';
+  if (!save.seen) { for (const k of ['pad', 'feel', 'touch', 'gfx', 'tvLines', 'tier', 'lite', 'flat', 'muted']) if (first[k] !== undefined) save[k] = first[k]; save.seen = true; }
+}
 if (!LEVELS[save.level]) save.level = 'medium';
 const keyFor = (id, mode, level) => `${id}-${mode}` + (level === 'medium' ? '' : `-${level}`), bestKey = (id) => keyFor(id, save.mode, save.level), raceKey = (id, level) => keyFor(id, 'race', level);
-const persist = () => { try { localStorage.setItem('mtb-save', JSON.stringify(save)); } catch { /* same */ } };
+const persist = () => { try { localStorage.setItem(GAME.save, JSON.stringify(save)); } catch { /* same */ } };
 if (!save.player) { save.player = board.newPlayer(); persist(); }
 
 // ---------- renderer
-const Q = new Quality(isTV ? save.tvTier : save.tier, save.lite, (t) => { save[isTV ? 'tvTier' : 'tier'] = t; if (Q.wantLite) { save.lite = true; save.tier = 1; } save.flat = Q.slow; persist(); resize(); }, save.gfx, save.flat);
+const Q = new Quality(isTV ? save.tvLines : save.tier, save.lite, (t) => { save[isTV ? 'tvLines' : 'tier'] = t; if (Q.wantLite) { save.lite = true; save.tier = 1; } save.flat = Q.slow; persist(); resize(); }, save.gfx, save.flat);
 if (Q.tv && save.gfx !== 'auto') { Q.max = save.gfx === 'smooth' ? 1 : 4; Q.tier = save.gfx === 'smooth' ? Math.min(1, Q.tier) : 4; }
 setLite(Q.lite); setSlim(Q.tv);
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: !Q.lite || (Q.tv && Q.tier >= 2), powerPreference: 'high-performance' });
@@ -75,15 +82,15 @@ document.addEventListener('focusin', (e) => { const p = PANEL[G.state]; if (p &&
 // touch = on-screen buttons, pad = controller or remote, keys = keyboard
 let input = '';
 const HINT = {
-  touch: 'Grab power-ups: bolt = nitro, cog = gear, tyre = grip, battery = energy',
-  keys: '← → steer   SPACE jump, again in the air: backflip   ↓ brake\nBolt = nitro   Cog = gear   Tyre = grip   Battery = energy',
-  pad: 'Stick or D-pad steer   A jump, again in the air: backflip   B brake   START pause\nBolt = nitro   Cog = gear   Tyre = grip   Battery = energy',
+  touch: 'Grab power-ups: bolt = nitro, cog = gear, tyre = grip, battery = ' + GAME.energy,
+  keys: '← → steer   SPACE jump, again in the air: backflip   ↓ brake\nBolt = nitro   Cog = gear   Tyre = grip   Battery = ' + GAME.energy + '',
+  pad: 'Stick or D-pad steer   A jump, again in the air: backflip   B brake   START pause\nBolt = nitro   Cog = gear   Tyre = grip   Battery = ' + GAME.energy + '',
 };
 function setInput(k) { if (input === k) return; input = k; document.body.dataset.input = k;
   if (k !== 'touch' && PANEL[G.state] && !$(PANEL[G.state]).contains(document.activeElement)) $(START_ON[G.state])?.focus();
   if (G.state === 'settings') drawSettings();
   if (hintT > 0) $('hint').textContent = hintText(); }
-const hintText = () => input === 'touch' && save.touch === 'steer' ? 'Drag left or right to steer. Use the buttons to jump and brake.' : (input === 'touch' && save.touch === 'stick' ? 'Touch anywhere and drag: ← → steer, ↑ jump, ↓ brake\nBolt = nitro   Cog = gear   Tyre = grip   Battery = energy' : HINT[input]);
+const hintText = () => input === 'touch' && save.touch === 'steer' ? 'Drag left or right to steer. Use the buttons to jump and brake.' : (input === 'touch' && save.touch === 'stick' ? 'Touch anywhere and drag: ← → steer, ↑ jump, ↓ brake\nBolt = nitro   Cog = gear   Tyre = grip   Battery = ' + GAME.energy + '' : HINT[input]);
 const mod = (a, n) => ((a % n) + n) % n;
 
 function spawn(menu) {
@@ -105,7 +112,7 @@ function loadTrack(i, then) {
   setState('loading');
   setTimeout(() => { // let the loading message paint first
     if (G.track?.def !== TRACKS[i] || G.track.levelId !== save.level || G.flat !== Q.flat) {
-      G.flat = Q.flat; renderer.shadowMap.enabled = !G.flat;
+      G.flat = Q.flat; setFlat(G.flat); renderer.shadowMap.enabled = !G.flat;
       for (const m of G.models) m.dispose();
       G.models = [];
       G.world?.dispose();
@@ -140,7 +147,7 @@ const BACK = ['KeyP', 'Escape', 'Backspace', 'BrowserBack', 'GoBack'];
 const back = () => { if (G.state === 'menu' && HUB) toHub(); else if (G.state === 'ride') pause(); else if (G.state === 'pause') resume(); else if (G.state === 'result') toMenu(); else if (G.state === 'board') closeBoard(); else if (G.state === 'settings') closeSettings(); else if (G.state === 'type') closeType(false); };
 const codeOf = (e) => (e.code !== 'Unidentified' && e.code) || (e.key === ' ' ? 'Space' : e.key || ''); // TV remotes often send only `key`
 // In the app and on the website this game sits in a folder next to the others, below the game menu
-const HUB = /\/mtb\/(index\.html)?$/.test(location.pathname), toHub = () => { location.href = `../index.html${isTV ? '?tv' : ''}`; };
+const HUB = /\/(mtb|atc|moto)\/(index\.html)?$/.test(location.pathname), toHub = () => { location.href = `../index.html${isTV ? '?tv' : ''}`; };
 window.mtbBack = () => { if (HUB && G.state === 'menu') { toHub(); return true; } if (G.state === 'menu' || G.state === 'loading') return false; back(); return true; }; // Back button of the Android app
 addEventListener('keydown', (e) => {
   const own = 'c:' + codeOf(e);
@@ -287,7 +294,7 @@ function collect() {
     for (let k = 0; k < 6; k++) dust.emit(c.x, c.y, c.z, (Math.random() - 0.5) * 4 - Math.sin(me.yaw) * me.v * 0.7, Math.random() * 3, (Math.random() - 0.5) * 4 - Math.cos(me.yaw) * me.v * 0.7, 0.07, 0.5, GOLD, 5);
   });
 }
-const NITRO = new THREE.Color('#39d0ff'), GOLD = new THREE.Color('#ffd84a'), GRIT = new THREE.Color('#5d4430');
+const NITRO = new THREE.Color('#39d0ff'), GOLD = new THREE.Color('#ffd84a'), GRIT = new THREE.Color('#5d4430'), MUD = new THREE.Color('#3a2616');
 
 function puff(r, n, k) {
   for (let i = 0; i < n; i++) dust.emit(r.x + Math.sin(r.yaw) * 0.6 + (Math.random() - 0.5) * 0.5, r.y + 0.1, r.z + Math.cos(r.yaw) * 0.6 + (Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 3 * k, Math.random() * 1.8 * k, (Math.random() - 0.5) * 3 * k, 0.5 + Math.random() * 0.7 * k, 0.6 + Math.random() * 0.7, G.dirt);
@@ -304,7 +311,7 @@ function handle(r, e) {
   if (e.type === 'land' && !r.finished) {
     G.bestAir = Math.max(G.bestAir, e.air);
     if (e.flips) { G.flips += e.flips; G.coins += 10 * e.flips; say(`${e.flips > 1 ? e.flips + '× ' : ''}BACKFLIP! +${10 * e.flips}`, { gold: true, t: 1.6 }); sound.gate(); }
-    else if (e.air > 0.85) say(`BIG AIR ${e.air.toFixed(1)}s`);
+    else if (e.air > 0.85) say(`${e.air > 1.7 ? 'MOUNTAIN JUMP' : 'BIG AIR'} ${e.air.toFixed(1)}s`);
   }
 }
 
@@ -425,8 +432,8 @@ function camera(me, p, dt, t) {
   const put = (v, back, up, side) => v.set(p.x + s * back + rx * side, p.y + up, p.z + c * back + rz * side);
   if (menu) { // low rear three-quarter shot, rider on the left like the poster
     const sway = calm ? 0 : Math.sin(t * 0.35) * 0.18;
-    if (portrait) { put(want, 3.5, 1.5, 0.5 + sway); put(wantLook, -7, 0.2, 0.2); } else { put(want, 2.55, 0.95 + sway * 0.4, 0.75 + sway); put(wantLook, -7, 1.05, 3.6); }
-  } else { put(want, portrait ? 4.6 : 3.7, 1.95, 0); put(wantLook, -7, 0.95, 0); }
+    if (portrait) { put(want, 3.5 + GAME.camBack, 1.5, 0.5 + sway); put(wantLook, -7, 0.2, 0.2); } else { put(want, 2.55 + GAME.camBack, 0.95 + GAME.camUp + sway * 0.4, 0.75 + sway); put(wantLook, -7, 1.05, 3.6); }
+  } else { put(want, (portrait ? 4.6 : 3.7) + GAME.camBack, 1.95 + GAME.camUp, 0); put(wantLook, -7, 0.95, 0); }
   // On steep trails look down the slope instead of at the sky
   const T = G.track, d0 = -p.z, fall = clamp((T.sample(T.Y, d0 + 14) - T.sample(T.Y, d0)) / 14 + 0.12, -0.35, 0);
   wantLook.y += fall * 6.5; want.y -= fall * 2.2;
@@ -445,7 +452,7 @@ function camera(me, p, dt, t) {
     cam.position.x += Math.sin(t * 71) * k; cam.position.y += Math.sin(t * 93 + 1) * k;
   }
   cam.lookAt(look);
-  cam.rotateZ(me.lean * (menu ? 0.05 : 0.16));
+  cam.rotateZ(me.lean * (GAME.lean < 0 ? 0.6 : 1) * (menu ? 0.05 : 0.16));
   const f = (portrait ? 74 : menu ? 58 : 60) + (menu ? 0 : clamp(me.v - 12, 0, 24) * 0.8 + (me.boost > 0 ? 6 : 0));
   fov += (f - fov) * damp(4, dt);
   if (Math.abs(cam.fov - fov) > 0.02) { cam.fov = fov; cam.updateProjectionMatrix(); }
@@ -471,7 +478,7 @@ function hud(dt) {
   if (msgT > 0) { msgT -= dt; const a = +$('msg').dataset.t, q = a - msgT; $('msg').style.opacity = clamp(msgT * 4, 0, 1); $('msg').style.transform = `scale(${1 + 0.5 * Math.exp(-q * 16)})`; } else $('msg').style.opacity = 0;
   if (hintT > 0 && (hintT -= dt) <= 0) $('hint').classList.remove('on');
   G.flash = Math.max(0, G.flash - dt); veil('flash', G.flash * 0.6);
-  if (Q.tv) { hudT += dt; if (dt && hudT < 0.09) return; dt = hudT; hudT = 0; } // redrawing the dials is expensive on a TV
+  if (Q.tv) { hudT += dt; if (dt && hudT < 0.12) return; dt = hudT; hudT = 0; } // redrawing the dials is expensive on a TV
   gaugeN += (k - gaugeN) * damp(10, dt);
   put('kmh', Math.round(gaugeN));
   $('needle').style.transform = `rotate(${clamp(gaugeN / 140, 0, 1) * 224 - 112}deg)`;
@@ -492,7 +499,7 @@ function hud(dt) {
 
 let acc = 0, shadowN = 0;
 // Soft round shadow under each bike when real-time shadows are off
-const blobs = [], blobMat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: 0.5, color: 0x000000, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, alphaMap: canvasTex(64, 64, (c) => { const g = c.createRadialGradient(32, 32, 2, 32, 32, 32); g.addColorStop(0, '#fff'); g.addColorStop(1, '#000'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); }, false) }), blobGeo = new THREE.PlaneGeometry(1.1, 2.4).rotateX(-Math.PI / 2);
+const blobs = [], blobMat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: 0.5, color: 0x000000, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, alphaMap: canvasTex(64, 64, (c) => { const g = c.createRadialGradient(32, 32, 2, 32, 32, 32); g.addColorStop(0, '#fff'); g.addColorStop(1, '#000'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); }, false) }), blobGeo = new THREE.PlaneGeometry(GAME.blob, 2.4).rotateX(-Math.PI / 2);
 function blob(r, i) {
   const on = G.flat && G.models[i].root.visible;
   if (!on && !blobs[i]) return;
@@ -510,11 +517,11 @@ function frame(dt, draw = true) {
   else dt = 0;
   const a = acc / STEP;
   G.riders.forEach((r, i) => {
-    const m = G.models[i], p = r.prev, near = Math.abs(r.z - G.me.z) < 120;
+    const m = G.models[i], p = r.prev, near = Math.abs(r.z - G.me.z) < 120 && !(Q.tv && G.state === 'ride' && r.z - G.me.z > 14 && G.me.crashT <= 0); // a TV skips rivals behind the camera
     r.view = { x: lerp(p.x, r.x, a), y: lerp(p.y, r.y, a), z: lerp(p.z, r.z, a), yaw: p.yaw + wrapAngle(r.yaw - p.yaw) * a };
     if (Math.hypot(r.x - p.x, r.z - p.z) > 2) Object.assign(r.view, snap(r)); // respawned
     m.root.visible = near; if (!near) return;
-    m.setTyre(r.tyre > 0); m.detail(!Q.lite && (r === G.me || (Q.now.close && Math.hypot(r.x - cam.position.x, r.z - cam.position.z) < 9))); m.castShadows(r === G.me || Math.abs(r.z - G.me.z) < (Q.tv ? 0 : Q.lite ? 9 : 28));
+    m.far(r !== G.me && Math.hypot(r.x - cam.position.x, r.z - cam.position.z) > 16); m.setTyre(r.tyre > 0); m.detail(!Q.lite && (r === G.me || (Q.now.close && Math.hypot(r.x - cam.position.x, r.z - cam.position.z) < 9))); m.castShadows(r === G.me || Math.abs(r.z - G.me.z) < (Q.tv ? 0 : Q.lite ? 9 : 28));
     const wait = G.state === 'ride' && G.count > 0.6;
     m.pose({ ...r.view, pitch: r.pitch, lean: r.lean, steer: r.steer, v: wait ? 0 : r.v, air: !r.grounded && r.airT > 0.06, flip: r.flip, brake: r.braking, pedal: wait || r.finished || r.braking ? 0 : 1 }, dt);
     if (r.crashT > 0) { m.crashPose((CRASH_TIME - r.crashT) * (1.7 / CRASH_TIME), dt); m.fell = true; } else if (m.fell) { m.resetCrash(); m.fell = false; }
@@ -527,7 +534,8 @@ function frame(dt, draw = true) {
       const s = Math.sin(r.yaw), c = Math.cos(r.yaw), rate = (r.v / 20) * (r.braking || Math.abs(r.steer) > 0.6 ? 60 : 30) * (r === G.me ? 1 : 0.5);
       for (r.dq = (r.dq || 0) + rate * dt; r.dq > 1; r.dq--) {
         const j = () => Math.random() - 0.5;
-        dust.emit(r.x + s * 0.75 + j() * 0.25, r.y + 0.08, r.z + c * 0.75 + j() * 0.25, -s * r.v * 0.35 + j() * 1.4, 0.4 + Math.random() * 0.9, -c * r.v * 0.35 + j() * 1.4, 0.35 + Math.random() * 0.35, 0.5 + Math.random() * 0.5, G.dirt, 0.1);
+        dust.emit(r.x + s * 0.75 + j() * 0.25, r.y + 0.08, r.z + c * 0.75 + j() * 0.25, -s * r.v * 0.35 + j() * 1.4, 0.4 + Math.random() * 0.9, -c * r.v * 0.35 + j() * 1.4, 0.35 + Math.random() * 0.35, 0.5 + Math.random() * 0.5, r.mud > 0.3 ? MUD : G.dirt, 0.1);
+        if (r.mud > 0.3) for (let q = 0; q < (Q.tv ? 1 : 3); q++) dust.emit(r.x + s * 0.6 + j() * 1.1, r.y + 0.1, r.z + c * 0.6 + j() * 0.6, -s * r.v * 0.2 + j() * 4.5, 2 + Math.random() * 3.5, -c * r.v * 0.2 + j() * 4.5, 0.05 + Math.random() * 0.09, 0.8, MUD, 11);
         if (Math.random() < 0.6) dust.emit(r.x + s * 0.8, r.y + 0.1, r.z + c * 0.8, -s * r.v * 0.75 + j() * 1.6, 1.4 + Math.random() * 2, -c * r.v * 0.75 + j() * 1.6, 0.03 + Math.random() * 0.03, 0.55, GRIT, 9);
       }
     }
@@ -598,7 +606,8 @@ $('next').onclick = () => { save.track = mod(save.track + 1, TRACKS.length); per
 $('mute').onclick = () => { save.muted = !save.muted; persist(); sound.mute(save.muted); renderMenu(); };
 
 // ---------- go
-buildGauge(); resize(); setInput(isMobile ? 'touch' : isTV ? 'pad' : 'keys'); document.body.dataset.touch = save.touch; if (Q.tv) for (const id of ['vignette', 'speedlines']) $(id).style.display = 'none'; // each full-screen layer costs time on a TV
+document.title = GAME.name; $('logo').setAttribute('aria-label', GAME.name); if (GAME.engine) document.querySelector('#b-jump use').setAttribute('href', '#i-up');
+buildGauge(); resize(); setInput(isMobile ? 'touch' : isTV ? 'pad' : 'keys'); document.body.dataset.touch = save.touch; if (Q.tv) document.body.dataset.tv = ''; if (Q.tv) for (const id of ['vignette', 'speedlines']) $(id).style.display = 'none'; // each full-screen layer costs time on a TV
 Promise.all(['40px "Permanent Marker"', 'italic 700 40px "Barlow Condensed"', '700 20px "Barlow Condensed"'].map((f) => document.fonts.load(f))).catch(() => {}).then(() => {
   drawLogo($('logo')); toMenu(); requestAnimationFrame(loop);
 });

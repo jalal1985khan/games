@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { U, lerp, rng, damp, finish } from './core.js';
+import { NOISE, VN_LITE, U, lerp, rng, damp, finish } from './core.js';
 import { LITE } from './device.js';
 
 const C = h => new THREE.Color(h);
@@ -29,8 +29,8 @@ export class Atmosphere {
   constructor(scene, renderer, city) {
     this.scene = scene; this.renderer = renderer; this.city = city; this.pm = new THREE.PMREMGenerator(renderer);
     this.u = { top: { value: C(0) }, hor: { value: C(0) }, sunC: { value: C(0) }, sunD: { value: new THREE.Vector3() }, gnd: { value: C('#4a463e') }, cloud: { value: 0 }, night: { value: 0 }, t: { value: 0 }, flash: { value: 0 }, disc: { value: 14 } };
-    const mat = new THREE.ShaderMaterial({ vertexShader: DOME.vs, fragmentShader: finish(LITE ? DOME.fs.replace('i<5', 'i<3').replace('b=fb(q+sunD.xz*.16)', 'b=a*.6+.12') : DOME.fs), uniforms: this.u, side: THREE.BackSide, depthWrite: false, fog: false });
-    this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), mat); this.dome.frustumCulled = false; this.dome.renderOrder = -10; scene.add(this.dome);
+    const mat = new THREE.ShaderMaterial({ vertexShader: DOME.vs, fragmentShader: finish(LITE ? DOME.fs.replace(/float n\(vec2 p\)\{.*\}$/m, VN_LITE.replace('vn(', 'n(')).replace('i<5', 'i<3').replace('b=fb(q+sunD.xz*.16)', 'b=a*.6+.12') : DOME.fs), uniforms: LITE ? { ...this.u, ...NOISE } : this.u, side: THREE.BackSide, depthWrite: false, fog: false });
+    this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), mat); this.dome.frustumCulled = false; this.dome.renderOrder = LITE ? 10 : -10; /* light mode: painted last, only where nothing covers it */ scene.add(this.dome);
     this.envScene = new THREE.Scene(); this.envScene.add(new THREE.Mesh(this.dome.geometry, new THREE.ShaderMaterial({ vertexShader: DOME.vs, fragmentShader: DOME.fs, uniforms: { ...this.u, disc: { value: 0 }, top: (this.envTop = { value: C(0) }), hor: (this.envHor = { value: C(0) }) }, side: THREE.BackSide, depthWrite: false })));
     this.sun = new THREE.DirectionalLight(0xffffff, 3); this.sun.castShadow = true; const s = this.sun.shadow; s.mapSize.set(4096, 4096); s.bias = -.0004; s.normalBias = .05; this.setShadowSize(80); scene.add(this.sun, this.sun.target);
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x6b6252, 1); scene.add(this.hemi); scene.fog = new THREE.FogExp2(0xffffff, .001);

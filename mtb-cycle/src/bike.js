@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { Kit, V, at, canvasTex, slim, slimOn } from './geo.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { packs, surface, simple } from './pbr.js';
+import { GAME } from './game.js';
+import { buildMachine, RIGS } from './machine.js';
 import { clamp, damp, lerp, makeNoise } from './noise.js';
 
 const FOLD = makeNoise(31);
@@ -16,6 +18,7 @@ export const SKINS = [
 const R = 0.37, REAR = V(0, R, 0.58), FRONT = V(0, R, -0.62), BB = V(0, 0.34, 0.12);
 const HEAD = V(0, 0.9, -0.375), AXIS = HEAD.clone().sub(FRONT).normalize();
 const CRANK = 0.165, HIP = V(0, 1.06, 0.4);
+const PEDALS = { R, HEAD, AXIS, HIP, tilt: -0.86, knee: 0.28 }, RIG = RIGS[GAME.id] || PEDALS, keep = new Set(); // keep: shapes shared by all riders
 const THIGH = 0.47, CALF = 0.47, UPPER = 0.3, FORE = 0.29;
 
 // Full model, with a version without its smallest parts attached
@@ -129,7 +132,7 @@ function jerseyTex(skin) {
     c.fillStyle = '#fff'; // mountain mark + word on the back
     c.beginPath(); c.moveTo(196, 128); c.lineTo(232, 74); c.lineTo(248, 98); c.lineTo(268, 64); c.lineTo(316, 128); c.lineTo(290, 128); c.lineTo(268, 94); c.lineTo(250, 124); c.lineTo(233, 100); c.lineTo(216, 128); c.fill();
     c.font = 'italic 700 42px "Barlow Condensed", sans-serif'; c.textAlign = 'center';
-    c.fillText('MTB RIDE', 256, 172);
+    c.fillText(GAME.back, 256, 172);
     c.globalAlpha = 0.07; // fabric + dust
     for (let i = 0; i < 900; i++) { c.fillStyle = i % 2 ? '#000' : '#c89a62'; c.fillRect(Math.random() * w, Math.random() * h, 2 + Math.random() * 16, 2); }
   });
@@ -178,28 +181,32 @@ export class BikeModel {
       gloss: simple(new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: 0, roughness: 0.3, clearcoat: 0.7 })),
     };
     this.build(skin);
-    if (slimOn) this.join(rival ? 0.05 : 0);
+    if (slimOn) this.join(rival ? 0.05 : 0.032, rival);
   }
   // TVs: draws the whole bike and rider in two calls instead of about twenty. The parts stay as invisible handles that move it.
-  join(cell) {
+  join(cell, rival) {
     const sets = [[], []];
     this.root.traverse((m) => { if (m.isMesh && !this.bands.includes(m)) sets[m.material === this.jerseyMat ? 1 : 0].push(m); });
+    // Both share one skeleton, so the moves of all parts go to the graphics chip once per bike
+    const every = [...sets[0], ...sets[1]], bones = new THREE.Skeleton(every, every.map(() => new THREE.Matrix4()));
     this.joined = sets.map((list, k) => {
-      const geo = mergeGeometries(list.map((m, i) => {
+      const build = (cell) => mergeGeometries(list.map((m, i) => {
         const src = cell ? slim(m.geometry, cell) : m.geometry, g = new THREE.BufferGeometry(), n = src.attributes.position.count;
         for (const a of k ? ['position', 'normal', 'uv'] : ['position', 'normal', 'color']) g.setAttribute(a, src.attributes[a].clone());
         g.setIndex(src.index ? src.index.clone() : Array.from({ length: n }, (_, q) => q));
-        g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(n * 4).fill(i), 4));
+        g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(n * 4).fill(i + (k ? sets[0].length : 0)), 4));
         return g;
       }));
-      const s = new THREE.SkinnedMesh(geo, rigid(k ? this.jerseyMat : (this.mats.all = simple(new THREE.MeshStandardMaterial({ vertexColors: true })))));
+      const geo = build(cell), s = new THREE.SkinnedMesh(geo, rigid(k ? this.jerseyMat : (this.mats.all = simple(new THREE.MeshStandardMaterial({ vertexColors: true })))));
       s.boundingSphere = new THREE.Sphere(V(0, 0.9, 0), 3); s.castShadow = s.receiveShadow = this.shadows;
-      s.bind(new THREE.Skeleton(list, list.map(() => new THREE.Matrix4())), new THREE.Matrix4());
+      s.bind(bones, new THREE.Matrix4());
       for (const m of list) m.visible = false;
+      if (rival) s.userData.geos = [geo, build(cell * 2)]; // rivals further away
       return s;
     });
     this.root.add(...this.joined);
   }
+  far(on) { for (const s of this.joined || []) if (s.userData.geos) s.geometry = s.userData.geos[on ? 1 : 0]; }
   // Takes a Kit (gets a light version too) or a ready geometry
   mesh(src, mat, parent) {
     if (slimOn && !(src instanceof Kit) && !src.userData.slim) src = src.userData.small ||= Object.assign(slim(src, CELL), { userData: { slim: true } });
@@ -211,7 +218,11 @@ export class BikeModel {
   }
 
   build(skin) {
-    const { mats, bike, man } = this, P = parts(), F = skin.frame, K = '#17181a';
+    if (GAME.engine) buildMachine(this, GAME.id, skin, { loft, both, keep }); else this.cycle(skin);
+    this.person(skin);
+  }
+  cycle(skin) {
+    const { mats, bike } = this, P = parts(), F = skin.frame, K = '#17181a';
     // --- frame
     const f = new Kit(), seatTop = V(0, 0.76, 0.24), headLow = V(0, 0.8, -0.42), headTop = V(0, 0.93, -0.36);
     f.tube(headLow, V(0, 0.36, 0.06), 0.03, F, 0.034).tube(headTop.clone().setY(0.9), V(0, 0.7, 0.21), 0.023, F, 0.02);
@@ -302,9 +313,11 @@ export class BikeModel {
     const pg = new Kit().box(0, 0, 0, 0.095, 0.016, 0.09, '#2c2e31').geo();
     this.pedals = [this.mesh(pg, mats.metal, bike), this.mesh(pg, mats.metal, bike)];
 
-    // --- rider
+  }
+  person(skin) {
+    const { mats, man } = this;
     const D = '#26211f', J = skin.jersey, B = skin.dark, SKIN = '#b97a50';
-    this.torso = new THREE.Group(); this.torso.position.copy(HIP); man.add(this.torso);
+    this.torso = new THREE.Group(); this.torso.position.copy(RIG.HIP); man.add(this.torso);
     const shorts = new Kit().add(loft([[-0.15, 0.05, 0.05], [-0.12, 0.125, 0.11], [-0.04, 0.172, 0.145], [0.05, 0.168, 0.138], [0.1, 0.155, 0.125], [0.12, 0.1, 0.09]], 40, false, 0.007), D);
     shorts.add(new THREE.TorusGeometry(0.1, 0.011, 8, 40), '#0f0f10', at(0, 0.062, 0, Math.PI / 2, 0, 0, 1.68, 1.4, 1)).box(0, 0.0, 0.147, 0.11, 0.004, 0.006, '#4a4340').box(0, -0.055, 0.14, 0.004, 0.1, 0.006, '#3b3532');
     for (const s of [-1, 1]) shorts.box(s * 0.1, -0.02, 0.118, 0.07, 0.055, 0.012, '#312a28', -0.12, s * 0.75).box(s * 0.1, 0.006, 0.122, 0.074, 0.016, 0.014, J, -0.12, s * 0.75);
@@ -366,40 +379,41 @@ export class BikeModel {
   pose(s, dt) {
     const { root } = this;
     root.position.set(s.x, s.y, s.z);
-    root.rotation.set(s.pitch, s.yaw, s.lean);
+    root.rotation.set(s.pitch, s.yaw, s.lean * GAME.lean);
     const fl = s.flip > 0 ? s.flip * s.flip * (3 - 2 * s.flip) * Math.PI * 2 : 0;
     this.flipper.position.set(0, 0.8, 0); this.flipper.rotation.x = fl;
     this.bike.position.set(0, -0.8, 0); this.man.position.set(0, -0.8, 0);
 
-    this.spin -= (s.v / R) * dt;
+    this.spin -= (s.v / RIG.R) * dt;
     for (const w of this.wheels) w.rotation.x = this.spin;
-    this.fork.quaternion.setFromAxisAngle(AXIS, s.steer * 0.3);
+    this.fork.quaternion.setFromAxisAngle(RIG.AXIS, s.steer * 0.3);
 
     const wantCrouch = s.air ? 0.75 : clamp(Math.abs(s.lean) * 1.1 + (s.brake ? 0.35 : 0), 0, 0.6);
     this.crouch += (wantCrouch - this.crouch) * damp(9, dt);
-    if (!s.air && s.pedal > 0.05) this.crank -= dt * lerp(5, 9.5, clamp(s.v / 20, 0, 1)) * s.pedal;
+    if (GAME.engine) this.crank = 0;
+    else if (!s.air && s.pedal > 0.05) this.crank -= dt * lerp(5, 9.5, clamp(s.v / 20, 0, 1)) * s.pedal;
     else { // coast with level pedals
       const level = Math.round((this.crank - Math.PI / 2) / Math.PI) * Math.PI + Math.PI / 2;
       this.crank += (level - this.crank) * damp(8, dt);
     }
-    this.cranks.rotation.x = this.crank;
+    if (this.cranks) this.cranks.rotation.x = this.crank;
     this.limbs(s);
   }
 
   limbs(s) {
     const c = this.crouch, bob = Math.sin(this.crank * 2) * 0.012;
-    this.torso.position.set(-s.lean * 0.12 + Math.sin(this.crank) * 0.018, HIP.y - c * 0.07 + bob, HIP.z + c * 0.07);
-    this.torso.rotation.set(-0.86 - c * 0.13, 0, -s.lean * 0.25 + Math.sin(this.crank) * 0.03);
-    this.head.rotation.set(0.7 + c * 0.13 - s.pitch * 0.4, s.steer * 0.35, 0);
+    this.torso.position.set(-s.lean * 0.12 + Math.sin(this.crank) * 0.018, RIG.HIP.y + (GAME.engine && s.air ? 0.07 : -c * 0.07) + bob, RIG.HIP.z + c * 0.07);
+    this.torso.rotation.set(RIG.tilt - c * 0.13, 0, -s.lean * 0.25 + Math.sin(this.crank) * 0.03);
+    this.head.rotation.set(-RIG.tilt - 0.16 + c * 0.13 - s.pitch * 0.4, s.steer * 0.35, 0);
     this.torso.updateMatrix(); this.fork.updateMatrix();
     for (let i = 0; i < 2; i++) {
       const side = i ? 1 : -1, a = this.crank + (i ? 0 : Math.PI);
-      const ped = V(side * 0.135, BB.y + Math.cos(a) * CRANK, BB.z + Math.sin(a) * CRANK);
-      this.pedals[i].position.copy(ped);
-      const tilt = Math.sin(a) * 0.12 - 0.08;
+      const ped = RIG.pegs ? V(side * RIG.pegs.x, RIG.pegs.y, RIG.pegs.z) : V(side * 0.135, BB.y + Math.cos(a) * CRANK, BB.z + Math.sin(a) * CRANK);
+      this.pedals?.[i].position.copy(ped);
+      const tilt = RIG.pegs ? 0 : Math.sin(a) * 0.12 - 0.08;
       this.shoes[i].position.set(ped.x, ped.y + 0.008, ped.z + 0.01); this.shoes[i].rotation.x = tilt;
       const ankle = V(ped.x, ped.y + 0.1, ped.z + 0.1), hip = V(side * 0.085, -0.05, 0.01).applyMatrix4(this.torso.matrix), knee = V(0, 0, 0);
-      solveIK(hip, ankle, THIGH, CALF, V(side * 0.28, 0.1, -1), knee);
+      solveIK(hip, ankle, THIGH, CALF, V(side * RIG.knee, 0.1, -1), knee);
       aim(this.thighs[i], hip, knee); aim(this.calves[i], knee, ankle);
       const sh = V(side * 0.185, 0.425, 0).applyMatrix4(this.torso.matrix), grip = this.grips[i].clone().applyMatrix4(this.fork.matrix);
       const wrist = grip.clone().add(V(0, 0.018, 0.045)), elbow = V(0, 0, 0);
@@ -440,10 +454,10 @@ export class BikeModel {
   resetCrash() { this.bike.rotation.set(0, 0, 0); this.man.rotation.set(0, 0, 0); }
 
   dispose() {
-    this.detail(true); for (const s of this.joined || []) s.skeleton.dispose();
-    const keep = [shared.wheel.rubber, shared.wheel.metal, shared.cassette];
-    for (const [, hi, low] of this.lods || []) if (!keep.includes(hi)) low.dispose();
-    this.root.traverse((m) => { if (m.isMesh && m.geometry !== shared?.wheel.rubber && m.geometry !== shared?.wheel.metal && m.geometry !== shared?.cassette) m.geometry.dispose(); });
+    this.detail(true); for (const s of this.joined || []) { s.skeleton.dispose(); s.userData.geos?.forEach((g) => g.dispose()); }
+    if (shared) for (const g of [shared.wheel.rubber, shared.wheel.metal, shared.cassette]) keep.add(g);
+    for (const [, hi, low] of this.lods || []) if (!keep.has(hi)) low.dispose();
+    this.root.traverse((m) => { if (m.isMesh && !keep.has(m.geometry)) m.geometry.dispose(); });
     Object.values(this.mats).forEach((m) => m.dispose());
     this.jerseyMat.map.dispose(); this.jerseyMat.dispose();
     this.root.removeFromParent();

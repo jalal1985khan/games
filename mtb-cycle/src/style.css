@@ -50,6 +50,14 @@ body[data-input='pad'] #hud { inset: 2.5%; } /* TV overscan */
 #hint { white-space: pre-wrap; position: absolute; left: 50%; bottom: 7%; transform: translateX(-50%); padding: 0.45em 0.9em; border-radius: 6px; background: var(--glass); font-size: max(15px, calc(var(--u) * 2.8)); font-weight: 600; text-align: center; opacity: 0; transition: opacity 0.4s; }
 #hint.on { opacity: 1; }
 
+/* TVs: no soft shadows, and each dial is its own small sheet, so a new number never repaints the whole screen */
+body[data-tv] :is(#stats, #gaps, #power) { text-shadow: 0 2px 0 rgba(0, 15, 35, 0.75); }
+body[data-tv] :is(#b-pause, #speedo) { will-change: transform; contain: strict; }
+body[data-tv] #top { will-change: transform; contain: layout style; }
+body[data-tv] #needle { clip-path: none; }
+body[data-tv] #energy.low { animation: none; }
+body[data-tv] #msg[style*='opacity: 0;'], body[data-tv] #hint:not(.on) { visibility: hidden; }
+
 #flash { position: fixed; inset: 0; pointer-events: none; opacity: 0; }
 #power { display: flex; align-items: center; gap: 10px; margin-top: 4px; font-size: max(15px, calc(var(--u) * 2.7)); text-shadow: 0 2px 4px rgba(0, 15, 35, 0.7); }
 #energy { flex: 1; height: max(11px, calc(var(--u) * 1.9)); padding: 2px; border-radius: 4px; background: rgba(12, 26, 44, 0.75); }

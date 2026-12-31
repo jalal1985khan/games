@@ -1,4 +1,5 @@
 // Arcade bike physics + autopilot. Rendering-free.
+import { GAMES } from './game.js';
 import { clamp, damp, lerp, smooth, wrapAngle } from './noise.js';
 
 export const GRAVITY = 14;
@@ -7,7 +8,7 @@ const FLIP_TIME = 0.85;
 
 export class Rider {
   constructor(track, { lane = 0, d = 0, skill = 1, ai = true } = {}) {
-    this.track = track;
+    this.track = track; this.kit = GAMES[track.def.game || 'mtb'];
     this.lane = lane;
     this.skill = skill;
     this.events = []; // drained by the game each frame
@@ -26,7 +27,7 @@ export class Rider {
     this.v = v; this.vy = 0;
     this.steer = 0; this.lean = 0; this.pitch = 0;
     this.grounded = true; this.airT = 0; this.flip = -1; this.flips = 0;
-    this.crashT = 0; this.safeT = 1.6; this.slope = 0; this.wasBraking = false;
+    this.crashT = 0; this.safeT = 1.6; this.slope = 0; this.slide = 0; this.mud = 0; this.wasBraking = false;
     this.groundY = this.y;
   }
 
@@ -53,7 +54,7 @@ export class Rider {
   respawn() {
     const T = this.track;
     let d = this.d - 3;
-    for (const j of T.jumps) if (d > j.d - 30 && d < j.end + 4) d = j.d - 32;
+    for (const j of T.jumps) if (d > j.d - 30 && d < j.end + 4) d = j.d - (j.mega ? 74 : 32);
     d = Math.max(0, d);
     // Never restart straight into a rock
     for (let i = 0; i < 8 && T.trailRocks.some((o) => Math.abs(o.lat) < 1.4 && o.d > d - 1 && o.d < d + 12); i++) d = Math.max(0, d - 5);
@@ -83,7 +84,9 @@ export class Rider {
 
     const steerIn = clamp(input.steer || 0, -1, 1);
     this.steer += (steerIn - this.steer) * damp(9, dt);
-    const rate = lerp(2.1, 1.3, clamp(this.v / 30, 0, 1)) * (this.grounded ? 1 : 0.35) * (this.tyre > 0 ? 1.18 : 1);
+    const rate = lerp(2.1, 1.3, clamp(this.v / 30, 0, 1)) * (this.grounded ? 1 : 0.35) * (this.tyre > 0 ? 1.18 : 1) * this.kit.turn;
+    this.mud = this.grounded ? T.mud(this.x, this.z) * (this.tyre > 0 ? 0.25 : 1) : 0; // deep mud: slower, and the tail steps out
+    this.slide += (this.steer * this.mud * 0.32 - this.slide) * damp(4, dt);
     this.yaw += this.steer * rate * dt * clamp(this.v / 3, 0, 1);
     const d = this.d, lat = this.lat, half = T.half(d);
     if (Math.abs(steerIn) < 0.1 && this.grounded) {
@@ -94,10 +97,11 @@ export class Rider {
     if (this.grounded) {
       const off = smooth(half + 0.2, half + 2, Math.abs(lat));
       let a = 0;
-      const top = (27 * (1 + 0.04 * (this.gear - 1)) * legs + (this.boost > 0 ? 9 : 0)) * this.skill;
-      if (!this.finished) a += Math.max(0, (11 + (this.boost > 0 ? 9 : 0)) * (1 - this.v / top));
+      const top = (this.kit.top * (1 - 0.24 * this.mud) * (1 + 0.04 * (this.gear - 1)) * legs + (this.boost > 0 ? 9 : 0)) * this.skill;
+      if (!this.finished) a += Math.max(0, (this.kit.pull + (this.boost > 0 ? 9 : 0)) * (1 - this.v / top));
       a -= 9.8 * 0.6 * clamp(this.slope, -0.6, 0.5);
       a -= 0.0026 * this.v * this.v + off * (1.5 + 0.22 * this.v) * (this.tyre > 0 ? 0.25 : 1);
+      a -= this.mud * 0.16 * this.v;
       if (input.brake) a -= 15;
       if (this.finished) a -= 5;
       this.v = Math.max(0, this.v + a * dt);
@@ -106,15 +110,15 @@ export class Rider {
     }
     this.braking = !!input.brake && this.grounded && this.v > 1;
 
-    const sx = -Math.sin(this.yaw), sz = -Math.cos(this.yaw);
+    const sx = -Math.sin(this.yaw - this.slide), sz = -Math.cos(this.yaw - this.slide);
     this.x += sx * this.v * dt;
     this.z += sz * this.v * dt;
 
     // House fronts: slide along at a shallow angle, crash head-on
     const wall = T.wall(this.d), now = wall < 99 ? this.lat : 0;
     if (Math.abs(now) > wall) {
-      const e = Math.sign(now), p = T.point(this.d, e * wall), ang = wrapAngle(this.yaw - Math.atan2(-T.sample(T.S, this.d), 1));
-      this.x = p.x; this.z = p.z;
+      const e = Math.sign(now), s = T.sample(T.S, this.d), ang = wrapAngle(this.yaw - Math.atan2(-s, 1));
+      this.x = T.sample(T.X, this.d) + e * wall * Math.hypot(1, s); // sideways only: moving along the street here threw riders far ahead in bends
       if (ang * e < 0) {
         if (Math.abs(ang) > 0.5 && this.v > 12 && this.safeT <= 0) return this.crash('hit');
         this.yaw -= ang * damp(9, dt); this.v *= Math.exp(-1.3 * dt); this.scrape = 0.1;
@@ -129,7 +133,7 @@ export class Rider {
       const slope = (g - back) / 0.5, gvy = slope * this.v;
       if (g - this.y > 0.6) return this.crash('wall');
       if (input.jump) {
-        this.takeOff(Math.max(this.slope * this.v, -3) + 5.4);
+        this.takeOff(Math.max(this.slope * this.v, -3) + this.kit.hop);
         this.emit('jump');
       } else if (this.v > 5 && (gvy - this.vy) / dt < -GRAVITY * 1.8) {
         this.takeOff(this.vy); // ground dropped away
@@ -167,7 +171,7 @@ export class Rider {
     // Trees, rocks
     if (this.safeT <= 0) {
       for (const o of T.obstaclesNear(this.d)) {
-        const dx = this.x - o.x, dz = this.z - o.z, r = o.r + 0.28;
+        const dx = this.x - o.x, dz = this.z - o.z, r = o.r + this.kit.size;
         if (dx * dx + dz * dz > r * r || this.y > o.y + o.h) continue;
         if (o.hard && this.v > 6) return this.crash('hit');
         const l = Math.hypot(dx, dz) || 1;
@@ -217,9 +221,9 @@ export function separate(riders) {
   for (let i = 0; i < riders.length; i++) for (let k = i + 1; k < riders.length; k++) {
     const a = riders[i], b = riders[k];
     if (a.crashT > 0 || b.crashT > 0 || Math.abs(a.y - b.y) > 1.2) continue;
-    const dz = a.z - b.z, dx = a.x - b.x;
-    if (Math.abs(dz) > 1.5 || Math.abs(dx) > 0.75) continue;
-    const push = (0.75 - Math.abs(dx)) * 0.12 * (dx >= 0 ? 1 : -1);
+    const dz = a.z - b.z, dx = a.x - b.x, { gapX, gapZ } = a.kit;
+    if (Math.abs(dz) > gapZ || Math.abs(dx) > gapX) continue;
+    const push = (gapX - Math.abs(dx)) * 0.12 * (dx >= 0 ? 1 : -1);
     a.x += push; b.x -= push;
   }
 }

@@ -83,13 +83,13 @@ export function rockDetailed(pal, seed, detail, base) {
   }).geo();
 }
 
-export function fern(pal, seed) {
+export function fern(pal, seed, fronds = 10, parts = 7) {
   const s = new Soup(), r = rng(seed), lo = C(pal.bush).multiplyScalar(0.45), hi = C(pal.bush).multiplyScalar(1.35);
-  for (let f = 0; f < 10; f++) {
-    const a = (f / 10) * 6.283 + r() * 0.4, L = 0.5 + r() * 0.3, dir = V(Math.cos(a), 0, Math.sin(a)), side = V(-dir.z, 0, dir.x), H = 0.36 + r() * 0.2;
+  for (let f = 0; f < fronds; f++) {
+    const a = (f / fronds) * 6.283 + r() * 0.4, L = 0.5 + r() * 0.3, dir = V(Math.cos(a), 0, Math.sin(a)), side = V(-dir.z, 0, dir.x), H = 0.36 + r() * 0.2;
     const pt = (q) => dir.clone().multiplyScalar(L * q).add(V(0, H * Math.sin(q * 2.3), 0));
-    for (let q = 0; q < 7; q++) {
-      const p0 = pt(q / 7), p1 = pt((q + 1) / 7), w = 0.15 * Math.sin(((q + 1) / 8) * 3.1), c = lo.clone().lerp(hi, q / 7);
+    for (let q = 0; q < parts; q++) {
+      const p0 = pt(q / parts), p1 = pt((q + 1) / parts), w = 0.15 * Math.sin(((q + 1) / (parts + 1)) * 3.1), c = lo.clone().lerp(hi, q / parts);
       for (const e of [-1, 1]) s.tri(p0, p0.clone().lerp(p1, 0.6), p1.clone().addScaledVector(side, e * w).add(V(0, -0.02, 0)), lo, c, hi);
     }
   }

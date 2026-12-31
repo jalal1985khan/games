@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 // Colour grade, applied inside every material's tone-mapping step.
 // No extra render pass, so it costs almost nothing on phones.
-const GRADE = /* glsl */ `
+export const GRADE = /* glsl */ `
 vec3 CustomToneMapping( vec3 color ) {
   vec3 x = max( color * toneMappingExposure, 0.0 );
   // Filmic curve, half per channel and half on luminance, so bright colours keep their hue

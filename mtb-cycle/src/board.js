@@ -19,7 +19,7 @@ export async function sync(save, persist, keyOf) {
   for (const t of TRACKS) for (const level of Object.keys(LEVELS)) {
     const key = keyOf(t.id, level), time = save.best[key], stamp = `${time}|${save.name}`;
     if (!time || save.sent[key] === stamp) continue;
-    try { await call('', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ track: t.id, level, player: save.player, name: save.name, time }) }); } catch (e) { if (!e.refused) throw e; }
+    try { await call('', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ track: t.id, level, player: save.player, name: save.name, time }) }); } catch (e) { if (!e.refused) throw e; if (e.message === 'Unknown track') continue; } // the website is older than this app: send it later
     save.sent[key] = stamp; persist();
   }
 }

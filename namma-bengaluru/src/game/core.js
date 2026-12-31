@@ -63,13 +63,25 @@ wp_=instanceMatrix*wp_; wn_=mat3(instanceMatrix)*wn_;
 vWP=(modelMatrix*wp_).xyz; vWN=normalize(mat3(modelMatrix)*wn_); }
 `;
 // Simple version of a material: one light, no reflections, no surface detail maps. `o.lite` can replace any of the snippets.
-const GLSL_LITE = 'uniform vec3 uFogC,uSunC;' + GLSL_WORLD.replace(/vec3 lampLight\(\)[^\n]*/, 'vec3 lampLight(){ vec3 l=texture2D(uLamp,(vWP.xz-uLampRect.xy)/uLampRect.zw).rgb; return l*l*(1.-smoothstep(4.,11.,vWP.y))*uNight*2.2; }').replace(/float fbm\(vec2 p\)[^\n]*/, 'float fbm(vec2 p){return vn(p);}');
+// Ready-made noise: one look-up instead of four calculations for every dot on the screen
+const NZ = 256, nz = () => { const r = rng(77), d = new Uint8Array(NZ * NZ * 4).map(() => r() * 256), t = new THREE.DataTexture(d, NZ, NZ); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
+export const NOISE = { uNz: { value: LITE ? nz() : null } };
+export const VN_LITE = 'uniform sampler2D uNz; float vn(vec2 p){ vec2 i=floor(p),f=fract(p); return texture2D(uNz,(i+f*f*(3.-2.*f)+.5)/256.).r; }';
+const GLSL_LITE = 'uniform vec3 uFogC,uSunC;' + GLSL_WORLD.replace(/float vn\(vec2 p\)[^\n]*/, VN_LITE).replace(/vec3 lampLight\(\)[^\n]*/, 'vec3 lampLight(){ if(uNight<.01) return vec3(0.); vec3 l=texture2D(uLamp,(vWP.xz-uLampRect.xy)/uLampRect.zw).rgb; return l*l*(1.-smoothstep(4.,11.,vWP.y))*uNight*2.2; }').replace(/float fbm\(vec2 p\)[^\n]*/, 'float fbm(vec2 p){return vn(p);}');
+// The film look (ACES) and the screen's own curve in one short formula, fitted to within about 1 step of 255. The long way cost a TV 5 ms a picture
+const TONE = 'vec3 quickTone(vec3 c){ c*=toneMappingExposure; vec3 x=sqrt(max(mix(c,vec3(dot(c,vec3(.3,.6,.1))),.1378),0.)); return clamp(x*(1.5535*x-.0478)/(x*(1.5999*x-.2411)+.3288),0.,1.); }\n';
+const TONED = '\ngl_FragColor.rgb=quickTone(gl_FragColor.rgb);\n';
+// On a TV the big surfaces are worked out in half precision; places on the map stay exact
+const BIG = /^(road|foot|block|grass|kerb|mark|facades|std|leaf)$/;
+const half = fs => 'precision mediump float;\n' + fs.replace('#include <uv_pars_fragment>', THREE.ShaderChunk.uv_pars_fragment)
+  .replace(/varying vec([234]) (vWP|vFu|vMapUv|vEmissiveMapUv)\b/g, 'varying highp vec$1 $2').replace(/varying float vL;/, 'varying highp float vL;')
+  .replace(/uniform (float|vec3|vec4) (uTime|uSunDir|uLampRect)/g, 'uniform highp $1 $2').replace(/float (h21|vn|fbm)\(vec2 p\)/g, 'float $1(highp vec2 p)').replace('vec2 i=floor(p)', 'highp vec2 i=floor(p)');
 function lite(src, o) {
   const L = { ...o, ...o.lite }, m = new THREE.MeshLambertMaterial();
   for (const k of ['color', 'emissive']) if (src[k]) m[k].copy(src[k]);
   for (const k of ['map', 'emissiveMap', 'emissiveIntensity', 'vertexColors', 'alphaTest', 'side', 'transparent', 'opacity', 'depthWrite', 'polygonOffset', 'polygonOffsetFactor', 'polygonOffsetUnits']) m[k] = src[k];
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, U, o.uniforms || {});
+    Object.assign(s.uniforms, U, NOISE, o.uniforms || {});
     s.vertexShader = VERT_DECL + 'uniform float uTime,uWet;\n' + (L.vdecl || '') + '\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (L.vbegin || '')).replace('#include <project_vertex>', VERT_WP + '#include <project_vertex>').replace('#include <color_vertex>', '#include <color_vertex>\n' + (L.vcolor || ''));
     s.fragmentShader = GLSL_LITE + (L.fdecl || '') + '\n' + s.fragmentShader
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + (L.color || ''))
@@ -77,12 +89,13 @@ function lite(src, o) {
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + (L.emissive || '') + '\ntotalEmissiveRadiance+=diffuseColor.rgb*lampLight();\n')
       .replace('#include <opaque_fragment>', (o.lite?.out || '') + '\n#include <opaque_fragment>')
       .replace('#include <fog_fragment>', '#ifdef USE_FOG\nfloat fd_=vFogDepth*fogDensity; float ff_=1.-exp(-fd_*fd_-fd_*.35); gl_FragColor.rgb=mix(gl_FragColor.rgb,FOGC,ff_*mix(1.,.55,smoothstep(8.,70.,vWP.y)));\n#endif')
-      .replace('#include <tonemapping_fragment>', '').replace('#include <colorspace_fragment>', '').replace('#include <premultiplied_alpha_fragment>', '#include <tonemapping_fragment>\n#include <colorspace_fragment>\n#include <premultiplied_alpha_fragment>').replace('FOGC', 'uFogC');
+      .replace('#include <tonemapping_fragment>', '').replace('#include <colorspace_fragment>', '').replace('#include <premultiplied_alpha_fragment>', TONED + '#include <premultiplied_alpha_fragment>').replace('FOGC', 'uFogC');
+    s.fragmentShader = TONE + s.fragmentShader; if (isTV && BIG.test(o.key || '')) s.fragmentShader = half(s.fragmentShader);
   };
   m.customProgramCacheKey = () => 'L' + (o.key || 'w'); return m;
 }
 // Shaders of our own normally end up in the HDR picture; without it they must finish the colour themselves
-export const finish = fs => LITE ? fs.replace(/}\s*$/, '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}') : fs;
+export const finish = fs => LITE ? TONE + fs.replace(/}\s*$/, TONED + '}') : fs;
 export const std = p => LITE ? patch(new THREE.MeshStandardMaterial(p), { key: 'std' }) : new THREE.MeshStandardMaterial(p);
 // Glossy paint and glass without a reflection map: the sky colour near the edges and a sun spot
 export const SHEEN = '{ vec3 V_=normalize(vWP-cameraPosition),n_=normalize(vWN); if(dot(V_,n_)>0.) n_=-n_; vec3 r_=reflect(V_,n_); float f_=.07+.93*pow(1.-clamp(-dot(V_,n_),0.,1.),4.); outgoingLight+=mix(vec3(.03),uFogC*1.2,smoothstep(-.05,.3,r_.y))*f_+uSunC*pow(max(dot(r_,uSunDir),0.),70.)*.6; }';

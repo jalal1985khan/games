@@ -1,6 +1,7 @@
 // Procedural PBR materials. Every texture is painted from a height field, so
 // colour, normal, roughness and ambient occlusion always agree with each other.
 import * as THREE from 'three';
+import { flatGround, flatOn } from './flat.js';
 import { clamp, lerp, rng, smooth } from './noise.js';
 
 // Gradient noise that repeats every `per` cells, so textures tile
@@ -213,6 +214,7 @@ export function surface(mat, tex, { scale = 1, depth = 0.01, s0 = 1, s1 = 1, gra
 export function groundMaterial(snow, paved) {
   if (lite) {
     const D = paved ? ground.cobble() : ground.dirt(), G = snow ? ground.snow() : ground.grass(), m = new THREE.MeshLambertMaterial({ vertexColors: true });
+    if (flatOn) return flatGround(G.a, D.a, snow, paved);
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, { dA: { value: D.a }, gA: { value: G.a } });
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 splat; varying vec2 gU; varying vec2 gS;').replace('#include <begin_vertex>', '#include <begin_vertex>\ngU = position.xz; gS = splat;');

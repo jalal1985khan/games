@@ -1,12 +1,13 @@
 // Leaderboard rules and storage. One document per player and board, holding their best time.
 import { MongoClient } from 'mongodb';
-import { LEVELS, TRACKS } from '../src/track.js';
+import { GAMES } from '../src/game.js';
+import { ALL_TRACKS, LEVELS } from '../src/track.js';
 
-const FASTEST = 34; // m/s average that nobody can reach; anything quicker is a made-up score
+const fastest = (t) => GAMES[t.game || 'mtb'].fastest; // m/s average that nobody can reach; anything quicker is a made-up score
 export const cleanName = (s) => (typeof s === 'string' ? s.normalize('NFC').replace(/[^\p{L}\p{M}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 14).trim() : '');
 
 export function checkBoard(track, level) {
-  const t = TRACKS.find((q) => q.id === track);
+  const t = ALL_TRACKS.find((q) => q.id === track);
   return t && typeof level === 'string' && Object.hasOwn(LEVELS, level) ? t : null;
 }
 export function checkScore(b) {
@@ -14,7 +15,7 @@ export function checkScore(b) {
   if (!t) return { error: 'Unknown track' };
   if (!name) return { error: 'Enter a name' };
   if (typeof b.player !== 'string' || !/^[a-f0-9]{32}$/.test(b.player)) return { error: 'Bad player' };
-  if (typeof b.time !== 'number' || !Number.isFinite(b.time) || b.time < t.length / FASTEST || b.time > 3600) return { error: 'Bad time' };
+  if (typeof b.time !== 'number' || !Number.isFinite(b.time) || b.time < t.length / fastest(t) || b.time > 3600) return { error: 'Bad time' };
   return { board: `${b.track}-${b.level}`, player: b.player, name, time: Math.round(b.time * 1000) / 1000 };
 }
 

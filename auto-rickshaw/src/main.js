@@ -1,7 +1,8 @@
 import '@fontsource/barlow-condensed/600.css'; import '@fontsource/barlow-condensed/700.css'; import '@fontsource/barlow-condensed/600-italic.css'; import '@fontsource/barlow-condensed/700-italic.css'; import './style.css';
 import * as THREE from 'three';
 import { isMobile, isTV, Sharpness } from './device.js';
-import { auto, bend, library, mats, piece, PIECE } from './models.js';
+import { grade, Mirror, rich, skyDome, U } from './look.js';
+import { auto, bend, dressed, library, makeFine, mats, piece, PIECE } from './models.js';
 import { moveFocus, Pad } from './pad.js';
 import { LANE, POWERS, Run } from './run.js';
 import { Sound } from './sound.js';
@@ -13,18 +14,21 @@ const HUB = /\/auto\/(index\.html)?$/.test(location.pathname), toHub = () => { l
 const shared = read('mtb-save'), pad = new Pad(shared.pad, shared.feel), sound = new Sound(); sound.muted = save.muted;
 
 // ---------- picture
-const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: !isTV || (save.lines ?? 2) >= 3, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: isTV ? (save.lines ?? 2) >= 3 : !isMobile, powerPreference: 'high-performance' });
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(60, 1, 0.3, 420);
-const sharp = new Sharpness(save.lines, (i) => { save.lines = i; keep(); resize(); });
-function resize() { renderer.setPixelRatio(sharp.ratio); renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
+const fine = !isTV; if (fine) { grade(renderer); makeFine(rich(bend)); cam.layers.enable(1); }
+const mirror = fine ? new Mirror() : null;
+const sharp = new Sharpness(isTV ? save.lines : save.sharp, (i) => { save[isTV ? 'lines' : 'sharp'] = i; keep(); resize(); });
+function resize() { renderer.setPixelRatio(sharp.ratio); renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); if (fine) { const c = renderer.domElement; mirror.size(c.width, c.height); U.wet.value = sharp.i ? 1 : 0; } }
 addEventListener('resize', resize);
 const sun = new THREE.DirectionalLight('#fff', 2.6), hemi = new THREE.HemisphereLight('#fff', '#a89070', 2); sun.position.set(-0.5, 0.9, 0.55); scene.add(sun, hemi);
 scene.fog = new THREE.Fog('#fff', 60, 215);
 const skyU = { top: { value: new THREE.Color() }, low: { value: scene.fog.color } };
-const sky = new THREE.Mesh(new THREE.SphereGeometry(380, 16, 10), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: skyU, vertexShader: 'varying float h; void main(){ h = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'uniform vec3 top, low; varying float h; void main(){ gl_FragColor = vec4(mix(low, top, smoothstep(-.02, .5, h)), 1.);\n#include <colorspace_fragment>\n}' })); sky.renderOrder = 5; scene.add(sky);
+const sky = fine ? skyDome() : new THREE.Mesh(new THREE.SphereGeometry(380, 16, 10), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: skyU, vertexShader: 'varying float h; void main(){ h = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'uniform vec3 top, low; varying float h; void main(){ gl_FragColor = vec4(mix(low, top, smoothstep(-.02, .5, h)), 1.);\n#include <colorspace_fragment>\n}' })); sky.renderOrder = 5; if (fine) sky.layers.set(1); scene.add(sky);
 // The light changes as the day goes on: noon, golden hour, dusk, morning
 const DAY = [['#4aa3e8', '#d8ecf2', '#fff4dc', 2.7, 2.1], ['#5a8fd0', '#ffd9a0', '#ffc27a', 2.8, 1.8], ['#3a3f86', '#f49a78', '#ff9a78', 1.8, 1.5], ['#6fb4e6', '#f6e3d6', '#ffe6c8', 2.5, 2.0]].map(([a, b, c, i, h]) => [new THREE.Color(a), new THREE.Color(b), new THREE.Color(c), i, h]);
-function light(s) { const q = s / 900, i = Math.floor(q) % 4, t = clamp((q % 1 - 0.7) / 0.3, 0, 1), A = DAY[i], B = DAY[(i + 1) % 4]; skyU.top.value.lerpColors(A[0], B[0], t); scene.fog.color.lerpColors(A[1], B[1], t); sun.color.lerpColors(A[2], B[2], t); sun.intensity = lerp(A[3], B[3], t); hemi.intensity = lerp(A[4], B[4], t); }
+function light(s) { const q = s / 900, i = Math.floor(q) % 4, t = clamp((q % 1 - 0.7) / 0.3, 0, 1), A = DAY[i], B = DAY[(i + 1) % 4]; skyU.top.value.lerpColors(A[0], B[0], t); scene.fog.color.lerpColors(A[1], B[1], t); sun.color.lerpColors(A[2], B[2], t); sun.intensity = lerp(A[3], B[3], t); hemi.intensity = lerp(A[4], B[4], t);
+  if (fine) { U.top.value.copy(skyU.top.value); U.low.value.copy(scene.fog.color); U.sunCol.value.copy(sun.color).multiplyScalar(sun.intensity * 1.05); U.amb.value.lerpColors(skyU.top.value, scene.fog.color, 0.5).multiplyScalar(hemi.intensity * 0.2); } }
 
 let lib, hero, pieces, coins, shades, bits; const free = {}, live = new Map(), dots = [];
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3();
@@ -32,10 +36,10 @@ function build() {
   lib = library(); hero = auto(); scene.add(hero);
   pieces = Array.from({ length: 6 }, (_, i) => { const g = piece(i * 7 + 3); scene.add(g); return g; });
   const many = (geo, mat, n) => { const m = new THREE.InstancedMesh(geo, mat, n); m.count = 0; m.frustumCulled = false; scene.add(m); return m; };
-  coins = many(lib.coin, mats.solid, 90); shades = many(new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2), mats.shade, 50); shades.renderOrder = 1;
-  bits = many(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial(), 60); bits.setColorAt(0, new THREE.Color('#fff'));
+  coins = many(lib.coin, mats.solid, 90); shades = many(new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2), mats.shade, 50); shades.renderOrder = 1; if (fine) shades.layers.set(1);
+  bits = many(dressed(new THREE.BoxGeometry(1, 1, 1), '#fff'), fine ? mats.solid : new THREE.MeshLambertMaterial(), 60); bits.setColorAt(0, new THREE.Color('#fff'));
 }
-const take = (key, mat) => { const m = (free[key] ||= []).pop() || new THREE.Mesh(lib[key], mat); m.userData.key = key; m.visible = true; if (!m.parent) scene.add(m); return m; };
+const take = (key, mat) => { const m = (free[key] ||= []).pop() || new THREE.Mesh(lib[key], mat); m.userData.key = key; m.visible = true; if (!m.parent) scene.add(m); if (fine && mat === mats.zone) m.layers.set(1); return m; };
 const give = (m) => { m.visible = false; free[m.userData.key].push(m); };
 const LOOK = { cow: [0.9, 1.3], cart: [1, 1.5], car: [1.15, 2.4], bus: [1.5, 5.2], barrier: [1, 0.4], crates: [1, 0.7], pickup: [0, 0], drop: [0, 0], magnet: [0.4, 0.4], double: [0.4, 0.4], shield: [0.3, 0.3] };
 const COL = { '#ffc21a': new THREE.Color('#ffc21a') };
@@ -83,7 +87,7 @@ function hud(dt) {
 let bob = 0;
 function draw(dt) {
   const s = run.s, x = run.x, n0 = Math.floor((s - 14 + PIECE / 2) / PIECE), tx = run.lane * LANE - x; bob += dt * run.v;
-  pieces.forEach((g, i) => { const k = n0 + ((i - n0) % 6 + 6) % 6; g.position.z = zOf(k * PIECE); });
+  pieces.forEach((g, i) => { const k = n0 + ((i - n0) % 6 + 6) % 6; g.position.z = zOf(k * PIECE); if (g.near) g.near.visible = g.position.z > -PIECE * 1.35; });
   bend.value.x = Math.sin(s / 260) * 0.0009; light(s);
   tilt += (clamp(tx / LANE, -1, 1) - tilt) * Math.min(1, dt * 10); crash = Math.max(0, crash - dt);
   hero.position.set(x, run.y + (run.y ? 0 : Math.abs(Math.sin(bob * 1.7)) * 0.018), 0); hero.rotation.set(run.y ? clamp(run.vy * 0.03, -0.2, 0.25) : Math.sin(crash * 24) * crash * 0.2, -tilt * 0.34, tilt * 0.1 + Math.sin(crash * 30) * crash * 0.3);
@@ -109,7 +113,7 @@ function draw(dt) {
   const tall = cam.aspect < 0.8, f = tall ? 68 : 58; shake = Math.max(0, shake - dt * 2.5); look += (x - look) * Math.min(1, dt * 7);
   if (state === 'menu') { const wide = !tall; cam.position.set(wide ? 2.9 : 2.6, 1.9, wide ? -4.6 : -4.9); cam.lookAt(wide ? 2.2 : 0, wide ? 1 : -0.5, 0.2); if (wide) cam.position.x += Math.sin(performance.now() / 3000) * 0.25; bend.value.y = 0.0004; if (cam.fov !== 50) { cam.fov = 50; cam.updateProjectionMatrix(); } }
   else { bend.value.y = 0.0011; cam.position.set(look * (tall ? 0.82 : 0.66) + Math.sin(t * 70) * shake * 0.12, (tall ? 4.9 : 3.8) + Math.sin(t * 83) * shake * 0.12, tall ? 8 : 6.3); cam.lookAt(look * 0.8, 1.1, -8); const w = f + run.v * 0.35; if (Math.abs(cam.fov - w) > 0.05) { cam.fov = w; cam.updateProjectionMatrix(); } }
-  sky.position.copy(cam.position); renderer.render(scene, cam);
+  sky.position.copy(cam.position); if (fine) { U.time.value = run.t; U.travel.value = s; mirror.draw(renderer, scene, cam); } renderer.render(scene, cam);
 }
 const STEP = 1 / 120;
 function frame(dt) {
@@ -158,4 +162,4 @@ Promise.race([fonts, new Promise((r) => setTimeout(r, 2500))]).then(() => {
   for (const m of [...scene.children]) if (m.userData.key) { m.frustumCulled = true; (free[m.userData.key] ||= []); give(m); }
   menu(); last = performance.now(); requestAnimationFrame(loop);
 });
-if (import.meta.env.DEV) window.__auto = { get run() { return run; }, set run(r) { run = r; }, get state() { return state; }, frame, renderer, start, scene, sharp };
+if (import.meta.env.DEV) window.__auto = { get run() { return run; }, set run(r) { run = r; }, get state() { return state; }, frame, renderer, start, scene, sharp, sky, U };

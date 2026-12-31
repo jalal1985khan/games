@@ -62,11 +62,11 @@ function house(h, fine) {
     }
   }
   // Gable roof, laid in rows of tiles
-  const over = 0.42, rise = D * 0.27, run = F + over, slope = Math.atan(rise / run), rows = fine ? 9 : 4;
+  const over = 0.42, rise = D * 0.27, run = F + over, slope = Math.atan(rise / run), rows = fine ? 9 : slimOn ? 3 : 4;
   const tri = new THREE.Shape([new THREE.Vector2(-F, 0), new THREE.Vector2(F, 0), new THREE.Vector2(0, (rise * F) / run)]);
   k.add(new THREE.ExtrudeGeometry(tri, { depth: W, bevelEnabled: false }), wall, at(W / 2, H, 0, 0, -Math.PI / 2));
   for (const s of [-1, 1]) for (let i = 0; i < rows; i++) {
-    const t = (i + 0.5) / rows, n = Math.ceil(W / (fine ? 0.75 : 2));
+    const t = (i + 0.5) / rows, n = Math.ceil(W / (fine ? 0.75 : slimOn ? 2.6 : 2));
     for (let q = 0; q < n; q++) box(-W / 2 + ((q + 0.5) * W) / n, H + 0.08 + rise * t - (rise * over) / run, s * run * (1 - t), W / n - 0.02, 0.075, run / rows / Math.cos(slope) + 0.07, tile.clone().multiplyScalar(0.8 + r() * 0.42), s * (slope + 0.07)), k.parts.at(-1).keep = true;
   }
   k.tube(V(-W / 2 - 0.05, H + rise - 0.16, 0), V(W / 2 + 0.05, H + rise - 0.16, 0), 0.12, tile, 0.12, 8);
@@ -104,6 +104,18 @@ function line(l) {
   return k;
 }
 
+// TVs: small parts lose the faces nobody sees, at the back against the wall and underneath
+function facesOnly(kit) {
+  const s = new THREE.Vector3();
+  for (const g of kit.parts) {
+    g.computeBoundingBox(); if (g.boundingBox.getSize(s).toArray().sort((p, q) => p - q)[1] > 2.4) continue;
+    const n = g.attributes.normal, ix = [...g.index.array], out = [];
+    for (let i = 0; i < ix.length; i += 3) { const a = ix[i], b = ix[i + 1], c = ix[i + 2], z = n.getZ(a) + n.getZ(b) + n.getZ(c), y = n.getY(a) + n.getY(b) + n.getY(c); if (z > -2.7 && (y > -2.7 || g.keep)) out.push(a, b, c); }
+    g.setIndex(out);
+  }
+  return kit;
+}
+
 // One merged mesh per stretch of street
 export function buildTown(track, mat, fine) {
   const buckets = new Map(), STEP = 45, far2 = new Map(), add = (d, kit, m, to = buckets) => { const b = Math.floor(d / STEP); if (!to.has(b)) to.set(b, []); for (const g of kit.parts) { if (m) g.applyMatrix4(m); to.get(b).push(g); } };
@@ -113,7 +125,7 @@ export function buildTown(track, mat, fine) {
     if (fine) { add(h.d, house(h, fine), at(h.x, h.y, h.z, 0, h.yaw)); continue; }
     const seed = h.seed % 7, whole = () => house({ ...h, w: 7, depth: 7, seed }, fine), m = at(h.x, h.y, h.z, 0, h.yaw, 0, h.w / 7, 1, h.depth / 7);
     // TVs: walls, windows and roofs, without the thin bars; further away only the big shapes
-    const s = (stock[`${h.floors}-${seed}`] ||= slimOn ? { near: whole().lite({ mid: 0.31 }), far: whole().lite({ mid: 0.7 }) } : { near: whole().geo() });
+    const s = (stock[`${h.floors}-${seed}`] ||= slimOn ? { near: facesOnly(whole()).lite({ mid: 0.31 }), far: facesOnly(whole()).lite({ mid: 0.7 }) } : { near: whole().geo() });
     const put = (geo, to) => { const k = new Kit(); k.parts = [geo.clone()]; add(h.d, k, m, to); };
     put(s.near); if (s.far) put(s.far, far2);
   }

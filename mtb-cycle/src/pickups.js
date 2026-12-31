@@ -1,13 +1,14 @@
 // Floating power-up models
 import * as THREE from 'three';
 import { Kit, V, at, slim, slimOn } from './geo.js';
+import { GAME } from './game.js';
 import { simple } from './pbr.js';
 
 export const POWER = {
   nitro: { color: '#19c8ff', label: 'NITRO!' },
   gear: { color: '#ff8a1a', label: 'GEAR UP' },
   tyre: { color: '#4fe04a', label: 'GRIP TYRES' },
-  energy: { color: '#ff3d6e', label: 'ENERGY +45' },
+  energy: { color: '#ff3d6e', label: `${GAME.energy.toUpperCase()} +45` },
 };
 
 function icon(type) {

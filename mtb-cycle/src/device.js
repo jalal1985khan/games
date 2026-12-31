@@ -42,8 +42,8 @@ export class Quality {
   get ratio() { return Math.min(devicePixelRatio, this.now.lines ? this.now.lines / innerHeight : this.now.ratio); }
   get flat() { return this.tv && this.mode !== 'sharp' && (this.mode === 'smooth' || this.slow); } // no real-time shadows
   // The player's choice on a TV
-  choose(mode) { this.mode = mode; this.slow = true; this.max = mode === 'smooth' ? 1 : 4; this.set(mode === 'smooth' ? 1 : mode === 'sharp' ? 4 : 2); }
-  reset() { this.t = -1.2; this.n = 0; this.good = 0; } // skip the first moments after a load
+  choose(mode) { this.floor = 0; this.tried = null; this.mode = mode; this.slow = true; this.max = mode === 'smooth' ? 1 : 4; this.set(mode === 'smooth' ? 1 : mode === 'sharp' ? 4 : 2); }
+  reset() { this.t = this.tv ? -8 : -1.2; this.n = 0; this.good = 0; } // skip the first moments after a load. A TV's processor needs some seconds to get up to speed
   // Called with every real frame time while riding
   sample(dt) {
     this.t += dt; if (this.t <= 0) return;
@@ -54,7 +54,11 @@ export class Quality {
     if (this.tv) {
       if (this.mode === 'sharp') return;
       if (fps < 42 && !this.slow) this.slow = true;
-      if (fps < 42 && this.tier > 0) { this.max = this.tier - 1; this.set(fps < 28 ? Math.max(0, this.tier - 2) : this.tier - 1); }
+      // Fewer lines only help when the graphics chip is the slow part. If they did not, go back to the sharper picture and stay there.
+      const was = this.tried; this.tried = null;
+      if (was && fps < was.fps * 1.12) { this.floor = this.max = was.tier; return this.set(was.tier); }
+      if (fps < 42 && this.tier > (this.floor || 0)) this.tried = { tier: this.tier, fps };
+      if (fps < 42 && this.tier > (this.floor || 0)) { this.max = this.tier - 1; this.set(fps < 28 ? Math.max(0, this.tier - 2) : this.tier - 1); }
       else if (fps > 48) {
         if (++this.good >= 4 && this.tier < this.max) this.set(this.tier + 1);
         else if (this.good === 8 && this.tier === 4 && this.slow) { this.slow = false; this.onChange(4); } // a strong TV: real-time shadows from the next race on

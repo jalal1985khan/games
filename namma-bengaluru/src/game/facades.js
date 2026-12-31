@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LITE, isTV } from './device.js';
 import { canvas, tex, noiseField, normalMap, heightOf, rng, patch } from './core.js';
 
 const N = 1024, BAY = N / 8;
@@ -29,6 +30,7 @@ function facade(kind, seed) {
   }
   if (kind >= 2) { const n = noiseField(256, 4, 4, seed), [cn, gn] = canvas(256, 256), im = gn.createImageData(256, 256); n.forEach((v, i) => { im.data[i * 4 + 3] = Math.max(0, v - .42) * 190; }); gn.putImageData(im, 0, 0); a.drawImage(cn, 0, 0, N, N); for (let i = 0; i < 90; i++) { const x = r() * N, y = r() * N, g = a.createLinearGradient(0, y, 0, y + 110); g.addColorStop(0, 'rgba(40,34,26,.22)'); g.addColorStop(1, 'rgba(40,34,26,0)'); a.fillStyle = g; a.fillRect(x, y, 3 + r() * 9, 110); } }
   const [hs, hg] = canvas(512, 512); hg.drawImage(cH, 0, 0, 512, 512);
+  if (LITE) return [cA, cE];
   return { map: tex(cA), normalMap: normalMap(heightOf(hs), 512, 512, 2.4), orm: tex(cR, false), emissiveMap: tex(cE) };
 }
 
@@ -44,7 +46,24 @@ function shops() {
     for (const q of [a, e]) { q.fillStyle = q === a ? '#8f9498' : '#0a0a0a'; for (const px of [12, 88, 164, 240]) q.fillRect(x + px, 58, 5, 192); q.fillRect(x + 12, 58, 232, 5); q.fillRect(x + 168, 66, 70, 3); }
     a.fillStyle = 'rgba(0,0,0,.35)'; a.fillRect(x, 246, 256, 10);
   }
+  if (LITE) return [cA, cE];
   return { map: tex(cA), emissiveMap: tex(cE), orm: tex(cR, false) };
+}
+
+// Light mode: all seven fronts live in one layered texture, so a whole block of buildings is one drawing instead of seven
+function layered(list, n) {
+  const D = new Uint8Array(n * n * 4 * list.length), [c, g] = canvas(n, n);
+  list.forEach((src, l) => { g.setTransform(1, 0, 0, -1, 0, n); g.drawImage(src, 0, 0, n, n); D.set(g.getImageData(0, 0, n, n).data, l * n * n * 4); });
+  const t = new THREE.DataArrayTexture(D, n, n, list.length); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = isTV ? 2 : 4; t.needsUpdate = true; return t;
+}
+export function facadeOne() {
+  const all = [0, 1, 2, 3, 4, 5].map(k => facade(k, 40 + k)); all.push(shops());
+  const uniforms = { uFac: { value: layered(all.map(q => q[0]), 1024) }, uFacE: { value: layered(all.map(q => q[1]), 512) } }; all.flat().forEach(c => { c.width = c.height = 1; });
+  return patch(new THREE.MeshStandardMaterial({ vertexColors: true }), {
+    key: 'facades', uniforms, vdecl: 'attribute float layer; varying float vLy; varying vec2 vFu;', vbegin: 'vLy=layer; vFu=uv;', fdecl: 'uniform mediump sampler2DArray uFac,uFacE; varying float vLy; varying vec2 vFu;',
+    color: 'vec3 fq_=vec3(vFu,floor(vLy+.5)); diffuseColor.rgb*=texture(uFac,fq_).rgb*mix(.55,1.,smoothstep(-.5,5.,vWP.y));',
+    emissive: 'if(uNight>.01) totalEmissiveRadiance+=texture(uFacE,fq_).rgb*uNight*(vLy>5.5?1.9:1.7)*(.35+.9*h21(floor(vWP.xz/9.)+floor(vWP.y/3.4)));',
+  });
 }
 
 export function facadeMaterials() {

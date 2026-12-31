@@ -1,7 +1,8 @@
+import { GAME } from './game.js';
 // Pure track data + height field. No rendering code here, so it can be tested in node.
 import { rng, makeNoise, clamp, lerp, smooth } from './noise.js';
 
-export const TRACKS = [
+export const ALL_TRACKS = [
   {
     id: 'pine', name: 'Pine Valley', tag: 'Forest', seed: 11, length: 1100, slope: 0.12, bend: 0.75, obstacles: 0.5, gapWidth: 7,
     pal: { dirt: '#cc8a45', dirt2: '#9c622c', grass: '#5f962a', grass2: '#8fb038', rock: '#9a8b78', tree: '#1f4f28', tree2: '#4c8038', bush: '#4d7d2a', fog: '#a4d0f2', skyTop: '#0f6ae0', skyLow: '#b4e0fb', valley: '#47834f', sun: '#ffe9bd', snow: 0 },
@@ -26,7 +27,34 @@ export const TRACKS = [
     id: 'ridge', name: 'Knife Ridge', tag: 'Narrow path', seed: 131, length: 1300, slope: 0.17, bend: 0.8, obstacles: 0.55, gapWidth: 7, width: 0.56, ridge: true,
     pal: { dirt: '#b98d5e', dirt2: '#856040', grass: '#4f8a3a', grass2: '#7ba548', rock: '#8c8a84', tree: '#1c4a33', tree2: '#4b8050', bush: '#437a38', fog: '#c3dde2', skyTop: '#2a7cc4', skyLow: '#d8eef2', valley: '#4a7c62', sun: '#fff0cc', snow: 0 },
   },
+  // ---- ATC Mud Racer: `mud` is the share of the trail under mud
+  {
+    id: 'atc-monsoon', game: 'atc', name: 'Monsoon Mud', tag: 'Rain forest', seed: 211, length: 1100, slope: 0.09, bend: 0.8, obstacles: 0.4, gapWidth: 0, width: 1.3, mud: 0.5, hills: 0.1, kinds: ['kicker', 'deck'],
+    pal: { dirt: '#b57a45', dirt2: '#7d4f2a', grass: '#4f8f2c', grass2: '#7fae3a', rock: '#8b8274', tree: '#1c4d2a', tree2: '#4a8a3c', bush: '#3f7a2c', fog: '#b4d3dc', skyTop: '#2a78c8', skyLow: '#cfe6ec', valley: '#4a7d48', sun: '#ffeccb', snow: 0 },
+  },
+  {
+    id: 'atc-river', game: 'atc', name: 'River Bed', tag: 'Red clay', seed: 239, length: 1300, slope: 0.08, bend: 1, obstacles: 0.6, gapWidth: 6, width: 1.25, mud: 0.6, hills: 0.13, kinds: ['kicker', 'gap', 'deck'],
+    pal: { dirt: '#b5623a', dirt2: '#7d3c22', grass: '#8c9440', grass2: '#b6ad52', rock: '#b08468', tree: '#33592a', tree2: '#86993a', bush: '#7b8836', fog: '#f0d9bd', skyTop: '#2f7ac6', skyLow: '#fbe4c4', valley: '#96834f', sun: '#ffd79a', snow: 0 },
+  },
+  {
+    id: 'atc-swamp', game: 'atc', name: 'Black Swamp', tag: 'Deep mud', seed: 263, length: 1400, slope: 0.1, bend: 1.1, obstacles: 0.8, gapWidth: 7, width: 1.15, mud: 0.8, hills: 0.16, kinds: ['deck', 'gap', 'kicker'],
+    pal: { dirt: '#937350', dirt2: '#644a30', grass: '#5d7a34', grass2: '#87914a', rock: '#7d7a70', tree: '#24452e', tree2: '#6c7a3a', bush: '#566b30', fog: '#c9cdb4', skyTop: '#5b87a8', skyLow: '#e2e2c6', valley: '#5e7350', sun: '#ffe2ae', snow: 0 },
+  },
+  // ---- Dirt Bike Jump: `mega` jumps cross a whole valley, `hills` adds climbs
+  {
+    id: 'moto-twin', game: 'moto', name: 'Twin Peaks', tag: 'Green hills', seed: 307, length: 1700, slope: 0.12, bend: 0.4, obstacles: 0.35, gapWidth: 30, width: 1.2, mega: 45, step: 255, hills: 0.18, kinds: ['mega', 'kicker'],
+    pal: { dirt: '#c98a4c', dirt2: '#96602f', grass: '#5d9a30', grass2: '#93b63e', rock: '#9a8b78', tree: '#1f4f28', tree2: '#4c8038', bush: '#4d7d2a', fog: '#a8d2f0', skyTop: '#0f6ae0', skyLow: '#b8e2fb', valley: '#47834f', sun: '#ffe9bd', snow: 0 },
+  },
+  {
+    id: 'moto-mesa', game: 'moto', name: 'Red Mesa', tag: 'Desert', seed: 331, length: 2000, slope: 0.13, bend: 0.45, obstacles: 0.5, gapWidth: 36, width: 1.15, mega: 60, step: 250, hills: 0.22, kinds: ['mega', 'mega', 'deck'],
+    pal: { dirt: '#d98a52', dirt2: '#a85a30', grass: '#c98a4e', grass2: '#dca662', rock: '#b8623c', tree: '#4e6b32', tree2: '#8b9a48', bush: '#8a8b42', fog: '#f7d3b0', skyTop: '#2f6fc4', skyLow: '#ffdcb4', valley: '#b87a4c', sun: '#ffcf90', snow: 0 },
+  },
+  {
+    id: 'moto-sky', game: 'moto', name: 'Sky Ridge', tag: 'Snow peaks', seed: 359, length: 2200, slope: 0.15, bend: 0.5, obstacles: 0.6, gapWidth: 42, width: 1.05, mega: 75, step: 245, hills: 0.24, kinds: ['mega'],
+    pal: { dirt: '#a08466', dirt2: '#77604a', grass: '#e6eef6', grass2: '#cfdeed', rock: '#7c8592', tree: '#1c4540', tree2: '#dfeaf2', bush: '#8fa9a8', fog: '#c4def5', skyTop: '#1560c4', skyLow: '#d6ebfc', valley: '#8fb0cc', sun: '#ffeccb', snow: 1 },
+  },
 ];
+export const TRACKS = ALL_TRACKS.filter((t) => (t.game || 'mtb') === GAME.id);
 
 // Works on every track
 export const LEVELS = {
@@ -51,7 +79,7 @@ export class Track {
     this.buildJumps();
     this.buildProfile();
     for (const j of this.jumps) this.frameJump(j);
-    this.buildWidth();
+    this.buildWidth(); this.buildMud();
     this.buildObjects();
   }
 
@@ -75,17 +103,17 @@ export class Track {
     // Put every jump on the straightest nearby piece of trail.
     const kinds = this.def.kinds || ['kicker', 'deck', 'gap', 'deck', 'gap', 'kicker'];
     let k = 0;
-    for (let nominal = 150; nominal < this.length - 110; nominal += 128) {
+    for (let nominal = 150; nominal < this.length - (this.def.mega ? 210 : 110); nominal += this.def.step || 128) {
       let best = nominal, score = 1e9;
       for (let d = nominal - 34; d <= nominal + 34; d += 2) {
         let c = 0;
-        for (let q = -8; q < 44; q += 2) c = Math.max(c, Math.abs(this.C[d + q + PAD]));
+        for (let q = -8; q < (this.def.mega ? 110 : 44); q += 2) c = Math.max(c, Math.abs(this.C[d + q + PAD]));
         if (c < score) { score = c; best = d; }
       }
       const kind = kinds[k++ % kinds.length];
-      const L = { kicker: 8, deck: 17, gap: 9 }[kind];
-      const H = { kicker: 1.7, deck: 2.6, gap: 2.2 }[kind];
-      this.jumps.push({ d: best, kind, L, H, gap: kind === 'gap' ? this.def.gapWidth : 0 });
+      const L = { kicker: 8, deck: 17, gap: 9, mega: 22 }[kind];
+      const H = { kicker: 1.7, deck: 2.6, gap: 2.2, mega: 6 }[kind];
+      this.jumps.push({ d: best, kind, L, H, gap: kind === 'gap' || kind === 'mega' ? this.def.gapWidth : 0, mega: kind === 'mega' });
     }
   }
 
@@ -96,7 +124,9 @@ export class Track {
     let y = 0;
     for (let i = 0; i < n; i++) {
       const d = i - PAD, env = smooth(0, 70, d) * (1 - smooth(def.length - 40, def.length + 10, d) * 0.7);
-      y -= env * (def.slope + 0.085 * Math.sin(d / 34 + p1)) + 0.01;
+      let hill = def.hills || 0; // climbs and drops, but level ground around the big jumps
+      if (hill) for (const j of this.jumps) if (j.gap) hill *= 1 - smooth(j.d - 75, j.d - 35, d) * (1 - smooth(j.d + (j.mega ? 130 : 45), j.d + (j.mega ? 175 : 75), d));
+      y -= env * (def.slope + 0.085 * Math.sin(d / 34 + p1) * (def.mega ? 0.35 : 1) + hill * Math.sin(d / 27 + p1 * 2)) + 0.01;
       this.Y[i] = y;
     }
     // Ledges that launch the rider
@@ -106,7 +136,7 @@ export class Track {
     }
     // Rollers between some of the jumps
     if (!def.drops) for (let q = 0; q + 1 < this.jumps.length; q += 2) {
-      const a = this.jumps[q].d + 62, b = this.jumps[q + 1].d - 26;
+      const a = this.jumps[q].d + (this.jumps[q].mega ? 150 : 62), b = this.jumps[q + 1].d - 26;
       for (let d = Math.ceil(a); d < b; d++) {
         const e = smooth(a, a + 8, d) * (1 - smooth(b - 8, b, d));
         let bend = 0; for (let k = -6; k <= 24; k += 3) bend = Math.max(bend, Math.abs(this.C[d + k + PAD]));
@@ -121,11 +151,25 @@ export class Track {
     for (let i = 0; i < this.n; i++) {
       const d = i - PAD;
       let h = (3.5 + 0.45 * Math.sin(d / 41)) * k;
-      for (const j of this.jumps) h = Math.max(h, lerp(h, 3.1, smooth(j.d - 26, j.d - 8, d) * (1 - smooth(j.end + 22, j.end + 40, d)))); // room to line up and land
+      for (const j of this.jumps) h = Math.max(h, lerp(h, j.mega ? 5.5 : 3.1, smooth(j.d - 26, j.d - 8, d) * (1 - smooth(j.end + (j.mega ? 70 : 22), j.end + (j.mega ? 95 : 40), d)))); // room to line up and land
       this.W[i] = Math.max(h, lerp(4.6, h, smooth(10, 50, d)), lerp(h, 3.6, smooth(L - 30, L - 5, d)));
       if (this.def.town) for (const [a, b] of [[48, 0.37 * L], [0.44 * L, 0.7 * L], [0.77 * L, L - 45]]) this.T[i] = Math.max(this.T[i], smooth(a - 8, a, d) * (1 - smooth(b, b + 8, d)));
     }
   }
+  // Mud holes on open stretches, never on a run-up
+  buildMud() {
+    const share = this.def.mud, r = rng(this.def.seed * 613); this.M = new Float32Array(this.n); this.puddles = [];
+    if (!share) return;
+    for (let d = 45; d < this.length - 30;) {
+      const len = 20 + r() * 30, end = d + len;
+      if (!this.jumps.some((j) => end > j.d - 45 && d < j.end + 22)) {
+        for (let i = 0; i < this.n; i++) { const q = i - PAD; this.M[i] = Math.max(this.M[i], smooth(d, d + 4, q) * (1 - smooth(end - 4, end, q))); }
+        for (let q = d + 4; q < end - 4; q += 3.5 + r() * 5) { const s = 0.6 + r() * 1.1, lat = (r() * 2 - 1) * Math.max(0, this.half(q) - 0.6 - s), p = this.point(q, lat); this.puddles.push({ x: p.x, z: p.z, s, r: r() * 6.28 }); }
+      }
+      d = end + (len * (1 - share)) / share * (0.6 + r() * 0.8);
+    }
+  }
+  mud(x, z) { const m = this.sample(this.M, -z); return m && m * (1 - smooth(this.half(-z) - 0.7, this.half(-z) + 0.5, Math.abs(this.lateral(x, z)))); }
   town(d) { return this.sample(this.T, d); }
   // Lateral limit set by house fronts
   wall(d) { return this.def.town && this.town(d) > 0.5 ? this.half(d) + 0.6 : Infinity; }
@@ -186,8 +230,14 @@ export class Track {
 
   terrain(x, z) {
     let y = this.base(x, z);
+    const m = this.mud(x, z); if (m) y += m * (-0.16 + this.noise.n2(x / 1.7, z / 2.6) * 0.09);
     const j = this.jumpNear(-z);
-    if (j && j.gap) {
+    if (j && j.mega) { // a dirt lip, then a whole valley down to the river
+      const u = (x - j.x) * j.tx + (z - j.z) * j.tz, v = Math.abs((x - j.x) * -j.tz + (z - j.z) * j.tx), a = j.L + 0.3, b = a + j.gap;
+      const w = lerp(u, (-z - j.d) * -1 / j.tz, smooth(10, 40, v)), side = 1 - smooth(5, 10, v);
+      if (u > 0) y += this.rampProfile(j, Math.min(u, j.L)) * (1 - smooth(j.L, a + 0.8, u)) * side;
+      y -= this.def.mega * smooth(a, a + 7, w) * (1 - smooth(b - 7, b, w)) * (1 - smooth(170, 270, v));
+    } else if (j && j.gap) {
       const u = (x - j.x) * j.tx + (z - j.z) * j.tz, v = (x - j.x) * -j.tz + (z - j.z) * j.tx;
       const a = j.L + 0.2;
       y -= 13 * smooth(a, a + 1.6, u) * (1 - smooth(a + j.gap - 1.6, a + j.gap, u)) * (1 - smooth(9, 30, Math.abs(v)));
@@ -205,7 +255,7 @@ export class Track {
   surface(x, z) {
     const g = this.terrain(x, z);
     const j = this.jumpNear(-z);
-    if (j) {
+    if (j && !j.mega) {
       const u = (x - j.x) * j.tx + (z - j.z) * j.tz, v = (x - j.x) * -j.tz + (z - j.z) * j.tx;
       if (u >= 0 && u <= j.L && Math.abs(v) <= RAMP_W / 2) return this.base(x, z) + this.rampProfile(j, u) + 0.06;
     }
@@ -230,7 +280,7 @@ export class Track {
       // Keep the run-out after a jump free: fast riders land long and wide
       if (list === this.trees || list === this.logs || list === this.stumps || (list === this.rocks && s > 0.3)) {
         const d = -p.z, e = Math.abs(this.lateral(p.x, p.z)) - this.half(d) - s;
-        if (e < 7 && this.jumps.some((j) => d > j.end && d < j.end + 85)) return null;
+        if (e < 7 && this.jumps.some((j) => d > j.end && d < j.end + (j.mega ? 120 : 85))) return null;
       }
       const o = { x: p.x, z: p.z, y: this.terrain(p.x, p.z), s, r: rand() * 6.28, t: rand(), ...extra };
       list.push(o);
@@ -255,8 +305,8 @@ export class Track {
     for (let i = 0; i < total * 5; i++) put(this.tufts, spot(-0.1, 17, 1.8), 0.6 + rand() * 0.8);
 
     // Things to dodge or hop, only on open stretches
-    const gapsBetween = this.jumps.map((j, i) => [i ? this.jumps[i - 1].end + 48 : 75, j.d - 34]);
-    gapsBetween.push([this.jumps.at(-1).end + 48, length - 30]);
+    const gapsBetween = this.jumps.map((j, i) => [i ? this.jumps[i - 1].end + (this.jumps[i - 1].mega ? 95 : 48) : 75, j.d - (j.mega ? 78 : 34)]);
+    gapsBetween.push([this.jumps.at(-1).end + (this.jumps.at(-1).mega ? 95 : 48), length - 30]);
     this.trailRocks = []; this.crates = [];
     for (const [a, b] of gapsBetween) {
       for (let d = a + rand() * 12; d < b; d += (24 / this.def.obstacles + rand() * 18) / this.level.obstacles) {
@@ -280,7 +330,8 @@ export class Track {
     }
     for (const j of this.jumps) {
       const top = this.base(j.x + j.tx * j.L, j.z + j.tz * j.L) + j.H;
-      for (let q = 1; q <= 4; q++) {
+      if (j.mega) for (let q = 1; q <= 10; q++) { const u = j.L + q * 4, x = j.x + j.tx * u, z = j.z + j.tz * u; this.coins.push({ x, z, y: top + 1 + 1.15 * q - 0.115 * q * q }); }
+      else for (let q = 1; q <= 4; q++) {
         const x = j.x + j.tx * (j.L + q * 3), z = j.z + j.tz * (j.L + q * 3);
         this.coins.push({ x, z, y: top + 1.2 + (j.kind === 'deck' ? 0 : 0.5) - 0.09 * q * q });
       }
@@ -299,7 +350,7 @@ export class Track {
     }
 
     // A neon arch stands on every deck jump, like a checkpoint gate
-    for (const j of this.jumps) if (j.kind === 'deck') this.checkpoints.push(j.d + (j.L - 2.5) * -j.tz);
+    for (const j of this.jumps) if (j.kind === 'deck' || j.mega) this.checkpoints.push(j.mega ? j.d - 6 : j.d + (j.L - 2.5) * -j.tz);
 
     this.buildDetails(spot, put);
 

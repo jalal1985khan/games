@@ -1,6 +1,7 @@
 // Vehicle dynamics: rear/all-wheel drive bicycle model with load transfer, slip-angle tyres, gearbox and nitrous.
 import { clamp, lerp, damp, angDiff } from './core.js';
 import { KERB } from './city.js';
+import { wantsReverse } from './reverse.js';
 const G = 9.81;
 export class Car {
   constructor(spec, city, tune = {}) {
@@ -12,7 +13,7 @@ export class Car {
   step(dt, i, wet = 0) {
     const s = this.s, sn = Math.sin(this.yaw), cs = Math.cos(this.yaw); let vf = this.vx * sn + this.vz * cs, vl = this.vx * cs - this.vz * sn; const av = Math.abs(vf), road = this.city.isRoad(this.x, this.z), mu = s.grip * this.gripK * 1.12 * lerp(1, .80, wet) * (road ? 1 : .86);
     // gearbox
-    let th = clamp(i.th, 0, 1), br = clamp(i.br, 0, 1); if (i.hold) { this.gear = 1; th = 0; br = 1; } else if (this.gear > 0) { if (br > .1 && vf < .8 && th < .1) this.gear = -1; } else if (th > .1 && vf > -.8) this.gear = 1;
+    let th = clamp(i.th, 0, 1), br = clamp(i.br, 0, 1); const rev = !this.player || wantsReverse(this, br > .1, dt, i.hold); this.held = !rev && !i.hold && br > .1 && av < .8 && this.gear > 0; if (i.hold) { this.gear = 1; th = 0; br = 1; } else if (this.gear > 0) { if (rev && br > .1 && vf < .8 && th < .1) this.gear = -1; } else if (th > .1 && vf > -.8) this.gear = 1;
     if (this.gear < 0) { const gas = th; th = vf < -11 ? 0 : br; br = gas; } // in reverse the pedals swap roles: S drives backwards, W brakes
     const n = s.ratios.length, ratio = g => (g < 0 ? s.ratios[0] * 1.05 : s.ratios[g - 1]) * s.final, wr = av / s.rr * 30 / Math.PI; let rpmW = wr * ratio(this.gear) * (1 + this.spin * .55); this.shiftT = Math.max(0, this.shiftT - dt);
     if (this.gear > 0 && this.shiftT === 0) { if (this.auto) { if (rpmW > s.red * (th > .6 ? .965 : .62) && this.gear < n && (this.spin < .4 || av > 7)) this.shift(1); else if (this.gear > 1 && this.spin < .25) { const lower = wr * ratio(this.gear - 1); if (lower < s.red * (th > .75 ? .84 : .42)) this.shift(-1); } } else { if (i.up && this.gear < n) this.shift(1); if (i.dn && this.gear > 1 && wr * ratio(this.gear - 1) < s.red * 1.02) this.shift(-1); } }

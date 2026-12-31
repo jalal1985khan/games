@@ -44,6 +44,40 @@
         "dev"
       ],
       "port": 5176
+    },
+    {
+      "name": "atc",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "VITE_GAME=atc",
+        "npm",
+        "--prefix",
+        "mtb-cycle",
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "5177",
+        "--strictPort"
+      ],
+      "port": 5177
+    },
+    {
+      "name": "moto",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "VITE_GAME=moto",
+        "npm",
+        "--prefix",
+        "mtb-cycle",
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "5178",
+        "--strictPort"
+      ],
+      "port": 5178
     }
   ]
 }

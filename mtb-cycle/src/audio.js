@@ -1,4 +1,5 @@
 // All sound is synthesised, no audio files.
+import { GAME } from './game.js';
 export class Sound {
   constructor() { this.muted = false; }
   start() {
@@ -17,6 +18,11 @@ export class Sound {
     };
     this.wind = loop('bandpass', 500, 0.6); this.tyre = loop('lowpass', 220, 0.8); this.skid = loop('bandpass', 1500, 1.2);
     this.tick = 0;
+    if (GAME.engine) { // two detuned saws through a filter; the pitch climbs and drops with every gear
+      const f = c.createBiquadFilter(), g = c.createGain(); f.type = 'lowpass'; f.frequency.value = 400; f.Q.value = 2; g.gain.value = 0; f.connect(g).connect(this.out);
+      const osc = [['sawtooth', 1], ['square', 0.502]].map(([type, k]) => { const o = c.createOscillator(); o.type = type; o.frequency.value = GAME.engine * k; o.connect(f); o.start(); return { o, k }; });
+      this.motor = { f, g, osc, rev: 0 };
+    }
   }
   mute(m) { this.muted = m; if (this.ctx) this.out.gain.setTargetAtTime(m ? 0 : 0.8, this.ctx.currentTime, 0.05); }
   ride(v, ground, brake, coasting, dt, on) {
@@ -25,7 +31,13 @@ export class Sound {
     set(this.wind.g.gain, k * k * 0.32); set(this.wind.fl.frequency, 350 + k * 900);
     set(this.tyre.g.gain, ground ? k * 0.55 : 0); set(this.tyre.fl.frequency, 110 + k * 260);
     set(this.skid.g.gain, brake && on ? 0.12 * Math.min(1, v / 8) : 0);
-    if (on && coasting && v > 2) { this.tick += dt * v * 1.6; if (this.tick > 1) { this.tick = 0; this.blip(3200, 0.012, 0.035, 'square'); } }
+    if (this.motor) {
+      const M = this.motor, n = v / 8.5, gear = Math.min(4, Math.floor(n)), want = brake ? 0.15 : ground ? (gear === 4 ? n - 4 : n - gear) * 0.65 + 0.25 : 1; // the wheel spins freely in the air
+      M.rev += (Math.min(1.1, want) - M.rev) * Math.min(1, dt * 9);
+      for (const { o, k } of M.osc) set(o.frequency, GAME.engine * k * (1 + M.rev * 1.7 + gear * 0.12));
+      set(M.f.frequency, 260 + M.rev * 900); set(M.g.gain, on ? 0.07 + M.rev * 0.08 : 0);
+    }
+    if (!this.motor && on && coasting && v > 2) { this.tick += dt * v * 1.6; if (this.tick > 1) { this.tick = 0; this.blip(3200, 0.012, 0.035, 'square'); } }
   }
   blip(f, dur, vol = 0.2, type = 'sine', to = f, delay = 0) {
     if (!this.ctx) return;

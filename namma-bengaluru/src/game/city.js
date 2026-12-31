@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { U, Kit, canvas, tex, noiseField, normalMap, rng, patch, kitMaterial, clamp, lerp, std, tiles } from './core.js';
 import { LITE } from './device.js';
-import { facadeMaterials } from './facades.js';
+import { facadeMaterials, facadeOne } from './facades.js';
 
 const tick = () => new Promise(r => setTimeout(r));
 export const KERB = .15;
@@ -87,13 +88,13 @@ export async function buildCity(data, scene, progress) {
   progress('Laying MG Road', .1);
   const gnd = new THREE.Group(); root.add(gnd); city.ground = gnd;
   { const GM = [['road', M.road, 0, 5], ['foot', M.foot, KERB, 2.6], ['block', M.block, KERB - .01, 5], ['green', M.grass, KERB, 5], ['water', M.water, KERB - .04, 5]], big = new Map(); // 2x2 tiles per draw
-    for (const c of data.chunks) { const k = Math.floor((c.x - B.x0) / 400) + '_' + Math.floor((c.z - B.z0) / 400); (big.get(k) || big.set(k, []).get(k)).push(c); }
+    for (const c of data.chunks) { const k = LITE ? 0 : Math.floor((c.x - B.x0) / 400) + '_' + Math.floor((c.z - B.z0) / 400); /* light mode: flat ground is cheap to draw, many separate pieces are not */ (big.get(k) || big.set(k, []).get(k)).push(c); }
     for (const cs of big.values()) for (const [n, m, y, u] of GM) { const v = [], i = []; for (const c of cs) { const o = v.length / 2; for (const q of c[n].v) v.push(q); for (const q of c[n].i) i.push(q + o); } if (i.length) mesh(flat({ v, i }, y, u), m, 0, 1, gnd); } }
   { const g = new THREE.RingGeometry(900, 6000, 40); const o = mesh(g, std({ color: 0x57523f, roughness: 1 }), 0, 0, gnd); o.position.set(60, -.6, 80); o.rotation.x = -Math.PI / 2; o.updateMatrix(); }
   // kerbs
   { const p = [], n = [], L = [], ix = []; for (const k of data.kerbs) { let d = 0; for (let i = 0; i + 1 < k.length; i++) { const [a, b] = [k[i], k[i + 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < .01) continue; const nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l, q = p.length / 3, w = .17; // road polygons: outer ring wound so this normal faces the road
         p.push(a[0], 0, a[1], b[0], 0, b[1], b[0], KERB + .012, b[1], a[0], KERB + .012, a[1], a[0], KERB + .012, a[1], b[0], KERB + .012, b[1], b[0] - nx * w, KERB + .012, b[1] - nz * w, a[0] - nx * w, KERB + .012, a[1] - nz * w); for (let j = 0; j < 4; j++) n.push(nx, 0, nz); for (let j = 0; j < 4; j++) n.push(0, 1, 0); L.push(d, d + l, d + l, d, d, d + l, d + l, d); ix.push(q, q + 1, q + 2, q, q + 2, q + 3, q + 4, q + 5, q + 6, q + 4, q + 6, q + 7); d += l; } }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('len', new THREE.Float32BufferAttribute(L, 1)); g.setIndex(ix); M.kerb.side = THREE.DoubleSide; if (LITE) tiles(g, 200).forEach(t => mesh(t, M.kerb, 0, 0, gnd)); else mesh(g, M.kerb, 0, 1, gnd); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('len', new THREE.Float32BufferAttribute(L, 1)); g.setIndex(ix); M.kerb.side = THREE.DoubleSide; if (LITE) tiles(g, 600).forEach(t => mesh(t, M.kerb, 0, 0, gnd)); else mesh(g, M.kerb, 0, 1, gnd); }
   await tick();
 
   // markings
@@ -103,11 +104,11 @@ export async function buildCity(data, scene, progress) {
     for (const e of data.edges) { if (e.r < 2 || e.L < 10) continue; const n = e.l, lw = (e.w - .8) / n; for (let k = 1; k < n; k++) { const off = -e.w / 2 + .4 + lw * k; !e.o && Math.abs(k - n / 2) < .1 ? run(e, off, 9, 0, .14, W) : run(e, off, 3, 6, .13, W); } if (e.r >= 3) { run(e, e.w / 2 - .3, 9, 0, .13, YE); run(e, -e.w / 2 + .3, 9, 0, .13, YE); } }
     // zebra + stop line on signalled approaches and big junctions
     for (const e of data.edges) for (const end of [0, 1]) { const t = end ? e.tb : e.ta; if (!t || e.r < 3 || e.L < t + 16) continue; const nd = data.nodes[end ? e.b : e.a]; if (nd.e.length < 3) continue; const P = pointAt(e, end ? e.L - t + .5 : t - .5), dx = P.dx, dz = P.dz; for (let o = -e.w / 2 + .6; o < e.w / 2 - .4; o += 1.05) seg(P.x + dz * o - dx * 1.6, P.z - dx * o - dz * 1.6, dx, dz, 3.2, .5, W); if (end || !e.o) { const s = end ? -1 : 1, bx = P.x + dx * s * 3.2, bz = P.z + dz * s * 3.2; seg(bx - dz * (e.w / 2 - .4) * (e.o ? 1 : 0), bz + dx * (e.w / 2 - .4) * (e.o ? 1 : 0), dz * (end ? 1 : -1), -dx * (end ? 1 : -1), e.o ? e.w - .8 : e.w / 2 - .5, .35, W); } }
-    const g = q.build(); const mm = M.mark; mm.side = THREE.DoubleSide; for (const t of LITE ? tiles(g, 300) : [g]) mesh(t, mm, 0, 1, gnd).renderOrder = 1; }
+    const g = q.build(); const mm = M.mark; mm.side = THREE.DoubleSide; for (const t of LITE ? tiles(g, 600) : [g]) mesh(t, mm, 0, 1, gnd).renderOrder = 1; }
 
   // ---------- buildings
   progress('Raising 2,400 real building footprints', .22); await tick();
-  const FM = facadeMaterials(); await tick(); const R = rng(99);
+  const FM = LITE ? Array(7).fill(0) : facadeMaterials(), FO = LITE && facadeOne(); await tick(); const R = rng(99);
   const CS = 200, key = (x, z) => Math.floor((x - B.x0) / CS) + '_' + Math.floor((z - B.z0) / CS), ch = new Map();
   const chunk = (x, z) => { const k = key(x, z); if (!ch.has(k)) { const cx = B.x0 + (Math.floor((x - B.x0) / CS) + .5) * CS, cz = B.z0 + (Math.floor((z - B.z0) / CS) + .5) * CS, c = { cx, cz, far: new THREE.Group(), near: new THREE.Group(), lo: new THREE.Group(), mid: new THREE.Group(), rail: new THREE.Group(), kv: new Kit(), q: FM.map(() => new Quads()), k: new Kit(), kn: new Kit(), trees: [[], [], []], lamps: [[], []], signs: new Quads() }; root.add(c.far, c.near, c.lo, c.mid, c.rail); ch.set(k, c); city.chunks.push(c); } return ch.get(k); };
   const TINT = [['#dfe8ee', '#cfe0ea', '#e8eef2'], ['#e8dfd2', '#cfd4d2', '#dcd0c0'], ['#f0e9da', '#e6dcc6', '#dfe3df', '#e9d2b4'], ['#f4e3c4', '#e9b98f', '#cfe0cf', '#f1d6d0', '#e8e4da', '#d9c79a', '#bcd0dc'], ['#f2ead8', '#e2c9a6', '#d7a58c', '#efe9e0'], ['#e8ebee', '#d5dade', '#b9c4cc']].map(a => a.map(c => new THREE.Color(c)));
@@ -187,12 +188,14 @@ export async function buildCity(data, scene, progress) {
   data.trees.forEach(t => { chunk(t[0], t[1]).trees[t[2]].push(t); city.circles.push([t[0], t[1], .3]); });
   const mx = new THREE.Matrix4(), q4 = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), v3 = new THREE.Vector3(), s3 = new THREE.Vector3();
   const inst = (g, m, arr, f, par, cast = true) => { const o = new THREE.InstancedMesh(g, m, arr.length); arr.forEach((a, i) => { f(a, i); o.setMatrixAt(i, mx); }); o.castShadow = cast; o.receiveShadow = true; o.computeBoundingSphere(); par.add(o); return o; };
-  let nc = 0; for (const c of city.chunks) {
-    c.q.forEach((q, i) => { if (q.i.length) mesh(q.build(), FM[i], 1, 1, c.far); }); if (!c.k.empty) c.kitM = mesh(c.k.build(), kit, 1, 1, c.far); if (!c.kn.empty) mesh(c.kn.build(), kit, 0, 1, c.near); if (c.signs.i.length) mesh(c.signs.build(), signM, 0, 1, LITE ? c.mid : c.near); if (LITE && !c.kv.empty) mesh(c.kv.build(), kit, 0, 1, c.rail); c.q = c.k = c.kn = c.signs = null;
+  const fronts = new Map(); let nc = 0; for (const c of city.chunks) {
+    if (LITE) { const gs = c.q.flatMap((q, i) => { if (!q.i.length) return []; const g = q.build(); g.setAttribute('layer', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(i), 1)); return [g]; }); const k = Math.floor((c.cx - B.x0) / 600) + '_' + Math.floor((c.cz - B.z0) / 600); (fronts.get(k) || fronts.set(k, []).get(k)).push(...gs); }
+    else c.q.forEach((q, i) => { if (q.i.length) mesh(q.build(), FM[i], 1, 1, c.far); }); if (!c.k.empty) c.kitM = mesh(c.k.build(), kit, 1, 1, c.far); if (!c.kn.empty) mesh(c.kn.build(), kit, 0, 1, c.near); if (c.signs.i.length) mesh(c.signs.build(), signM, 0, 1, LITE ? c.mid : c.near); if (LITE && !c.kv.empty) mesh(c.kv.build(), kit, 0, 1, c.rail); c.q = c.k = c.kn = c.signs = null;
     c.trees.forEach((ts, k) => { if (!ts.length) return; const f = t => mx.compose(v3.set(t[0], KERB, t[1]), q4.setFromAxisAngle(UP, t[0] * 7.7), s3.setScalar(t[3])); for (const [lod, par] of [[0, c.near], [1, c.lo]]) { if (LITE && !lod) continue; inst(TG[k][lod].trunk, kitI, ts, f, lod ? c.mid : par, !lod); inst(TG[k][lod].leaf, LM[k], ts, f, par, !lod); } });
     c.lamps.forEach((ls, k) => { if (!ls.length) return; const o = inst(lampGeo[k], kitI, ls, l => mx.compose(v3.set(l[0], KERB, l[1]), q4.setFromAxisAngle(UP, l[2]), s3.setScalar(1)), (c.lampG ??= new THREE.Group())); root.add(c.lampG); ls.forEach((l, i) => city.smash.push({ x: l[0], z: l[1], r: .16, mesh: o, i, ry: l[2] })); });
     if (++nc % 12 === 0) { progress('Planting rain trees and streetlights', .62 + nc / city.chunks.length * .12); await tick(); }
   }
+  for (const gs of fronts.values()) if (gs.length) mesh(mergeGeometries(gs), FO, 1, 1, gnd);
   // lamp light map: every streetlight and shop glow in one world-space texture
   { const W = 2048, H = 1236, [c, g] = canvas(W, H), sx = W / (B.x1 - B.x0), sz = H / (B.z1 - B.z0); g.fillStyle = '#000'; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'lighter'; for (const [x, z, r, col, a] of lampPts) { const X = (x - B.x0) * sx, Y = (z - B.z0) * sz, rr = r * sx, gr = g.createRadialGradient(X, Y, 0, X, Y, rr); gr.addColorStop(0, `rgba(${col},${.72 * a})`); gr.addColorStop(.35, `rgba(${col},${.42 * a})`); gr.addColorStop(.7, `rgba(${col},${.13 * a})`); gr.addColorStop(1, `rgba(${col},0)`); g.fillStyle = gr; g.fillRect(X - rr, Y - rr, rr * 2, rr * 2); } const t = tex(c, false, false); t.flipY = false; U.uLamp.value = t; U.uLampRect.value.set(B.x0, B.z0, B.x1 - B.x0, B.z1 - B.z0); }
 
