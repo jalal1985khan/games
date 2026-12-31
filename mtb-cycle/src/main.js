@@ -139,7 +139,7 @@ function toRide() {
   });
 }
 
-const story = GAME.id === 'mtb' ? makeStory(setState) : null;
+const story = !import.meta.env.VITE_GAME ? makeStory(setState) : null;
 
 // ---------- input
 const keys = {}, press = { left: false, right: false, brake: false }; let jumpQ = 0;
@@ -150,7 +150,7 @@ const BACK = ['KeyP', 'Escape', 'Backspace', 'BrowserBack', 'GoBack'];
 const back = () => { if (G.state === 'menu' && HUB) toHub(); else if (G.state === 'ride') pause(); else if (G.state === 'pause') resume(); else if (G.state === 'result') toMenu(); else if (G.state === 'board') closeBoard(); else if (G.state === 'settings') closeSettings(); else if (G.state === 'type') closeType(false); else if (G.state === 'story') story.close(); };
 const codeOf = (e) => (e.code !== 'Unidentified' && e.code) || (e.key === ' ' ? 'Space' : e.key || ''); // TV remotes often send only `key`
 // In the app and on the website this game sits in a folder next to the others, below the game menu
-const HUB = /\/(mtb|atc|moto)\/(index\.html)?$/.test(location.pathname), toHub = () => { location.href = `../index.html${isTV ? '?tv' : ''}`; };
+const HUB = /\/(mtb|atc|moto)(\/(index\.html)?)?$/.test(location.pathname), toHub = () => { location.href = `../index.html${isTV ? '?tv' : ''}`; };
 window.mtbBack = () => { if (HUB && G.state === 'menu') { toHub(); return true; } if (G.state === 'menu' || G.state === 'loading') return false; back(); return true; }; // Back button of the Android app
 addEventListener('keydown', (e) => {
   const own = 'c:' + codeOf(e);

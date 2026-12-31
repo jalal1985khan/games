@@ -15,5 +15,4 @@ const scores = {
 };
 
 // Everything is inlined into one dist/index.html, so the build opens by double-click.
-export default defineConfig({ base: './', publicDir: process.env.VITE_GAME ? false : 'public', // the story pictures belong to the cycle game only
-  build: { target: 'chrome80', cssTarget: 'chrome80' }, plugins: [viteSingleFile(), scores] });
+export default defineConfig({ base: './', build: { target: 'chrome80', cssTarget: 'chrome80' }, plugins: [viteSingleFile(), scores] });

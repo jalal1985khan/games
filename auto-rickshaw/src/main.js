@@ -11,7 +11,7 @@ import { Sound } from './sound.js';
 const $ = (id) => document.getElementById(id), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t;
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch { return {}; } };
 const save = { best: 0, far: 0, muted: false, ...read('auto-save') }, keep = () => { try { localStorage.setItem('auto-save', JSON.stringify(save)); } catch { /* storage is off */ } };
-const HUB = /\/auto\/(index\.html)?$/.test(location.pathname), toHub = () => { location.href = `../index.html${isTV ? '?tv' : ''}`; };
+const HUB = /\/auto(\/(index\.html)?)?$/.test(location.pathname), toHub = () => { location.href = `../index.html${isTV ? '?tv' : ''}`; };
 const shared = read('mtb-save'), pad = new Pad(shared.pad, shared.feel), sound = new Sound(); sound.muted = save.muted;
 
 // ---------- picture

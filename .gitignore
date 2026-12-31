@@ -7,6 +7,6 @@ dist
 !/release/*.apk
 site
 dist-*
-# Original pictures; the games use only the crops in mtb-cycle/public/story
+# Original pictures; the games use only the crops in mtb-cycle/src/story
 faces.png
 MTB Cycle Game Adventure-main-thumbnial.png

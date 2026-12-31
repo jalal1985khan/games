@@ -4,7 +4,7 @@ import { Pad, moveFocus } from '@/pad';
 import { LEVEL, LEVELS, LITE, isLite, isTV, isMobile } from '@/game/device';
 import { ONLINE, store, useOnline, NameGate, Online, Lobby, Profile, Results, Link } from './Online';
 // Inside the app and on the website the games sit next to each other, with the game menu one folder up
-const HUB = /\/bengaluru\/(index\.html)?$/.test(location.pathname), toHub = () => { location.href = '../index.html' + (isTV ? '?tv' : ''); };
+const HUB = /\/bengaluru(\/(index\.html)?)?$/.test(location.pathname), toHub = () => { location.href = '../index.html' + (isTV ? '?tv' : ''); };
 const mtb = (() => { try { return JSON.parse(localStorage.getItem('mtb-save')) || {}; } catch { return {}; } })();
 const MODES = [['freeroam', 'Free roam', 'Explore MG Road. Cause trouble and the police come.'], ['race', 'Street race', 'Five rivals, live traffic.'], ['timetrial', 'Time trial', 'One clean lap against your best.'], ['checkpoint', 'Checkpoint rush', 'Beat the clock to every gate.'], ['chase', 'Police chase', 'Stay moving. Lose the patrols.']];
 const TODS = [['dawn', 'Morning'], ['day', 'Day'], ['sunset', 'Sunset'], ['night', 'Night']], WXS = [['clear', 'Clear'], ['cloudy', 'Cloudy'], ['drizzle', 'Light rain'], ['storm', 'Heavy rain'], ['fog', 'Fog'], ['auto', 'Changing']];
