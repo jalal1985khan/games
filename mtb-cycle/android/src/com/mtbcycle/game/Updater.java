@@ -18,11 +18,11 @@ import java.net.URL;
 
 /**
  * Downloads a newer APK and hands it to Android's own installer, which always asks the player first.
- * The menu page (hub/index.html) finds the newest release and calls this as `App`.
+ * The menu page (hub/index.html) finds the newest app on the website and calls this as `App`.
  * Android refuses an APK that is not signed with the same key as the installed app.
  */
 class Updater extends BroadcastReceiver {
-  private static final String FROM = "https://github.com/jalal1985khan/games/releases/download/", DONE = "com.mtbcycle.game.INSTALL";
+  private static final String FROM = "https://mtb-cycle.vercel.app/app/", DONE = "com.mtbcycle.game.INSTALL";
   private final MainActivity app;
   private final WebView web;
   private volatile String state = ""; // "", "0".."100", "install"

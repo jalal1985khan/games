@@ -15,3 +15,5 @@ javac -nowarn -source 11 -target 11 -cp "$JAR" -d "$W/classes" $(find android/sr
 "$BT/zipalign" -f 4 "$W/a.apk" "$W/b.apk"
 "$BT/apksigner" sign --ks ~/.android/debug.keystore --ks-pass pass:android --out "$APK" "$W/b.apk"
 rm -f "$APK.idsig"; ls -lh "$APK" | awk '{print $5, $9}'
+# RELEASE=1: this app becomes the one the website offers as an update, once ../release is pushed
+if [ -n "${RELEASE:-}" ]; then rm -rf ../release; mkdir ../release; cp "$APK" ../release/; echo "{ \"version\": $CODE, \"file\": \"$APK\" }" > ../release/latest.json; fi

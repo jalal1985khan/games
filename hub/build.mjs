@@ -14,4 +14,5 @@ rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true 
 for (const f of ['index.html', 'mtb.jpg', 'bengaluru.jpg', 'auto.jpg', 'atc.jpg', 'moto.jpg']) cpSync(path.join(root, 'hub', f), path.join(out, f));
 for (const [name, dir] of Object.entries(games)) cpSync(path.join(root, dir, 'dist'), path.join(out, name), { recursive: true });
 for (const [name, dir] of Object.entries(twins)) cpSync(path.join(root, dir, `dist-${name}`), path.join(out, name), { recursive: true });
+if (process.env.VERCEL) cpSync(path.join(root, 'release'), path.join(out, 'app'), { recursive: true }); // only the website hands out the app
 console.log('Built', out);

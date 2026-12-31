@@ -1,4 +1,5 @@
 import '@fontsource/permanent-marker/latin-400.css';
+import { makeStory } from './story.js';
 import '@fontsource/barlow-condensed/latin-600.css';
 import '@fontsource/barlow-condensed/latin-700.css';
 import '@fontsource/barlow-condensed/latin-700-italic.css';
@@ -70,7 +71,7 @@ addEventListener('resize', resize);
 // ---------- game state
 const G = { state: 'loading', time: 0, clock: 0, count: 0, coins: 0, combo: 0, comboT: 0, shake: 0, gate: 0, track: null, world: null, riders: [], models: [], me: null };
 // Remember the focused button per screen, so a remote or controller never loses its place
-const PANEL = { menu: 'menu', pause: 'pause', result: 'result', board: 'board', settings: 'settings', type: 'type' }, START_ON = { menu: 'play', pause: 'resume', result: 'next', board: 'l-close', settings: 's-close', type: 't-A' }, spot = {};
+const PANEL = { menu: 'menu', pause: 'pause', result: 'result', board: 'board', settings: 'settings', type: 'type', story: 'story' }, START_ON = { menu: 'play', pause: 'resume', result: 'next', board: 'l-close', settings: 's-close', type: 't-A', story: 'y-next' }, spot = {};
 const setState = (s) => {
   if (s !== 'ride') dropStick();
   G.state = s; document.body.dataset.state = s;
@@ -124,7 +125,7 @@ function loadTrack(i, then) {
     then();
   }, 40);
 }
-function toMenu() { loadTrack(save.track, () => { spawn(true); renderMenu(); setState('menu'); }); }
+function toMenu() { loadTrack(save.track, () => { spawn(true); renderMenu(); setState('menu'); if (story && !save.story) { save.story = true; persist(); story.intro(() => setState('menu')); } }); }
 function toRide() {
   sound.start();
   loadTrack(save.track, () => {
@@ -138,13 +139,15 @@ function toRide() {
   });
 }
 
+const story = GAME.id === 'mtb' ? makeStory(setState) : null;
+
 // ---------- input
 const keys = {}, press = { left: false, right: false, brake: false }; let jumpQ = 0;
 const KEY = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowDown: 'brake', KeyS: 'brake', Space: 'jump', ArrowUp: 'jump', KeyW: 'jump', Enter: 'jump' };
 const lit = () => { $('b-left').classList.toggle('on', !!(keys.left || press.left)); $('b-right').classList.toggle('on', !!(keys.right || press.right)); $('b-brake').classList.toggle('on', !!(keys.brake || press.brake)); };
 const doJump = () => { jumpQ = 0.14; $('b-jump').classList.add('on'); setTimeout(() => $('b-jump').classList.remove('on'), 130); };
 const BACK = ['KeyP', 'Escape', 'Backspace', 'BrowserBack', 'GoBack'];
-const back = () => { if (G.state === 'menu' && HUB) toHub(); else if (G.state === 'ride') pause(); else if (G.state === 'pause') resume(); else if (G.state === 'result') toMenu(); else if (G.state === 'board') closeBoard(); else if (G.state === 'settings') closeSettings(); else if (G.state === 'type') closeType(false); };
+const back = () => { if (G.state === 'menu' && HUB) toHub(); else if (G.state === 'ride') pause(); else if (G.state === 'pause') resume(); else if (G.state === 'result') toMenu(); else if (G.state === 'board') closeBoard(); else if (G.state === 'settings') closeSettings(); else if (G.state === 'type') closeType(false); else if (G.state === 'story') story.close(); };
 const codeOf = (e) => (e.code !== 'Unidentified' && e.code) || (e.key === ' ' ? 'Space' : e.key || ''); // TV remotes often send only `key`
 // In the app and on the website this game sits in a folder next to the others, below the game menu
 const HUB = /\/(mtb|atc|moto)\/(index\.html)?$/.test(location.pathname), toHub = () => { location.href = `../index.html${isTV ? '?tv' : ''}`; };
@@ -332,13 +335,14 @@ function showResult() {
   $('r-rank').textContent = ''; $('r-form').hidden = true;
   setState('result');
   if (race) rankResult();
+  if (story && race && R.pos === 1) story.win(() => setState('result'));
 }
 
 // ---------- online leaderboard
 const boardAt = { track: 0, level: 'medium' };
 const saveName = (v) => { save.name = v.replace(/\s+/g, ' ').trim().slice(0, 14); persist(); return !!save.name; };
 async function rankResult() {
-  const run = G.result, id = G.track.def.id, level = G.track.levelId, tell = (t) => { if (G.result === run && G.state === 'result') $('r-rank').textContent = t; };
+  const run = G.result, id = G.track.def.id, level = G.track.levelId, tell = (t) => { if (G.result === run && (G.state === 'result' || G.state === 'story')) $('r-rank').textContent = t; };
   $('r-form').hidden = !!save.name;
   if (!save.name) return tell('Add your name to join the leaderboard.');
   tell('Sending your time…');
@@ -408,6 +412,7 @@ function drawSettings() {
 function openSettings() { from = G.state; drawSettings(); setState('settings'); }
 function closeSettings() { stopCapture(); if (from === 'pause') setState('pause'); else toMenu(); }
 $('setup').onclick = $('p-setup').onclick = openSettings; $('s-close').onclick = closeSettings;
+if (story) $('s-close').before(story.button(() => story.intro(() => setState('settings'))));
 $('s-games').hidden = !HUB; $('s-games').onclick = toHub;
 $('s-reset').onclick = () => { for (const a of ACTIONS) delete save.pad[a]; persist(); drawSettings(); };
 // The Android app sends controller input here, already in Android's standard layout

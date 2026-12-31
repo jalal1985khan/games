@@ -4,5 +4,9 @@ dist
 .env
 .env.local
 *.apk
+!/release/*.apk
 site
 dist-*
+# Original pictures; the games use only the crops in mtb-cycle/public/story
+faces.png
+MTB Cycle Game Adventure-main-thumbnial.png

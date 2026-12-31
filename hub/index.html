@@ -73,12 +73,9 @@ var was = true; if (location.hostname !== 'appassets.androidplatform.net') (func
   var b = function (i) { return p.buttons[i] && p.buttons[i].pressed; }; var u = b(12) ? -1 : b(13) ? 1 : 0, l = b(14) ? -1 : b(15) ? 1 : 0, x = p.axes[0] || 0, y = p.axes[1] || 0; if (l) lean(l); else if (u) lean(u, true); else if (Math.abs(x) >= Math.abs(y)) lean(x); else lean(y, true); var ok = !!(b(0) || b(9)); if (ok && !was) go(); was = ok;
 })();
 
-// In the Android app: is there a newer release on GitHub? Its tag is v1.<number> and the APK is attached to it.
-var REPO = 'https://api.github.com/repos/jalal1985khan/games/releases/latest', found = null;
-function newer(r, mine) {
-  var m = /^v?1\.(\d+)$/.exec(r && r.tag_name || ''), f = (r && r.assets || []).filter(function (a) { return /\.apk$/i.test(a.name) && a.state === 'uploaded'; })[0];
-  return m && f && +m[1] > mine ? { n: +m[1], url: f.browser_download_url } : null;
-}
+// In the Android app: is there a newer app on the website? See release/latest.json, which android/build.sh writes.
+var SITE = 'https://mtb-cycle.vercel.app/app/', found = null;
+function newer(r, mine) { return r && r.version > mine && /^MTB-Cycle-Game-v1\.\d+\.apk$/.test(r.file) ? { n: r.version, url: SITE + r.file } : null; }
 function label(t) { bar.textContent = t; bar.hidden = false; }
 window.appUpdate = function (s) {
   if (/^\d+$/.test(s)) return label('Downloading ' + s + '%');
@@ -89,13 +86,12 @@ if (window.App && App.version) (function () {
   var mine = App.version(), show = function (r) { found = newer(r, mine); if (found && !App.state()) label('Update to version 1.' + found.n); };
   bar.onclick = function () { if (found && !App.state()) App.update(found.url); };
   if (App.state()) appUpdate(App.state());
-  var old = null; try { old = JSON.parse(localStorage.getItem('hub-release')); } catch (e) { /* none */ }
+  var old = null; try { old = JSON.parse(localStorage.getItem('hub-app')); } catch (e) { /* none */ }
   if (old && old.r) show(old.r);
-  if (old && Math.abs(Date.now() - old.t) < 6e5) return; // GitHub allows 60 questions an hour
-  fetch(REPO).then(function (a) { return a.ok ? a.json() : a.status === 404 ? {} : null; }).then(function (r) {
-    if (!r) return; var small = { tag_name: r.tag_name, assets: (r.assets || []).map(function (a) { return { name: a.name, state: a.state, browser_download_url: a.browser_download_url }; }) };
-    try { localStorage.setItem('hub-release', JSON.stringify({ t: Date.now(), r: small })); } catch (e) { /* storage is off */ }
-    show(small);
+  fetch(SITE + 'latest.json', { cache: 'no-store' }).then(function (a) { return a.ok ? a.json() : null; }).then(function (r) {
+    if (!r) return;
+    try { localStorage.setItem('hub-app', JSON.stringify({ r: r })); } catch (e) { /* storage is off */ }
+    show(r);
   }).catch(function () { /* offline: play on */ });
 })();
 </script>

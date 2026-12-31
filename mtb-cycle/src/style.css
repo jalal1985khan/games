@@ -113,8 +113,11 @@ form { margin: 0; } [hidden] { display: none !important; }
 #l-list .me { background: var(--yellow); color: var(--ink); } #l-list .me::before { color: var(--ink); }
 #loading { position: fixed; inset: 0; display: grid; place-items: center; background: #14365e; font-size: 26px; font-style: italic; }
 
-body:not([data-state='ride']):not([data-state='pause']) #hud, body:not([data-state='menu']) #menu, body:not([data-state='pause']) #pause, body:not([data-state='result']) #result, body:not([data-state='board']) #board, body:not([data-state='settings']) #settings, body:not([data-state='type']) #type, body:not([data-state='loading']) #loading { display: none; }
+body:not([data-state='ride']):not([data-state='pause']) #hud, body:not([data-state='menu']) #menu, body:not([data-state='pause']) #pause, body:not([data-state='result']) #result, body:not([data-state='board']) #board, body:not([data-state='settings']) #settings, body:not([data-state='type']) #type, body:not([data-state='story']) #story, body:not([data-state='loading']) #loading { display: none; }
 #menu, #panel button { touch-action: manipulation; }
+
+#story { background: rgba(8, 20, 36, 0.78); } #story > div { width: min(760px, 94vw); grid-template-columns: auto 1fr; gap: 22px; align-items: center; }
+#y-pic { height: min(62vh, 460px); aspect-ratio: 280 / 535; object-fit: contain; border-radius: 8px; background: #fff; } #y-side { display: grid; gap: 16px; } #y-text { margin: 0; font-size: clamp(22px, 4.6vh, 40px); font-weight: 700; line-height: 1.35; } #y-dots { margin: 0; color: var(--yellow); letter-spacing: 3px; } #y-dots:empty { display: none; }
 
 @media (max-height: 430px) {
   #logo { width: 40vh; margin: -2vh 0; } #panel { padding: 7px; gap: 5px; } #tracks { gap: 5px; } #tracks button { padding: 2px 8px; font-size: 15px; } .seg button { min-height: 32px; font-size: 16px; } #skins button { width: 34px; height: 34px; }
@@ -125,6 +128,7 @@ body:not([data-state='ride']):not([data-state='pause']) #hud, body:not([data-sta
   #board h2 { display: none; } #board > div { width: min(620px, 92vw); } #l-list { display: grid; grid: repeat(5, auto) / auto-flow 1fr; column-gap: 14px; align-content: start; min-height: 0; height: 8.6em; font-size: 16px; } #l-list li { min-width: 0; padding: 3px 8px; }
 }
 @media (orientation: portrait) {
+  #story > div { grid-template-columns: 1fr; justify-items: center; width: min(400px, 92vw); text-align: center; } #y-pic { height: 50vh; } #y-side { width: 100%; }
   :root { --u: min(1vh, 1.15vw); }
   #menu { left: 0; right: 0; width: auto; padding: 0 12px max(14px, env(safe-area-inset-bottom)); justify-content: space-between; }
   #logo { width: min(100%, 48vh); margin: 0; }

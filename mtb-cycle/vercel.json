@@ -1,1 +1,2 @@
-{ "buildCommand": "node ../hub/build.mjs site", "outputDirectory": "site" }
+{ "buildCommand": "node ../hub/build.mjs site", "outputDirectory": "site",
+  "headers": [{ "source": "/app/(.*)", "headers": [{ "key": "Access-Control-Allow-Origin", "value": "*" }] }] }
