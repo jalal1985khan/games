@@ -4,10 +4,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Kit, fine, mats, person, picture, dressed, canvasTex, rand } from './models.js';
 import { HIDDEN } from './look.js';
 
-const YEL = '#f9b312', GRN = '#0b7a3b', DEEP = '#075c2c', BLK = '#1a1b1e', SEAT = '#2b2320', CH = '#dfe3e6', CREAM = '#f3e2a6', SIDE = Math.PI / 2;
+const YEL = '#f9b312', GRN = '#0b7a3b', DEEP = '#075c2c', BLK = '#1a1b1e', SEAT = '#2b2320', CH = '#dfe3e6', CREAM = '#f3e2a6';
+export const SIDE = Math.PI / 2;
 
 // A smooth skin over rows of points
-function skin(rows, flip = false) {
+export function skin(rows, flip = false) {
   const g = new THREE.BufferGeometry(), n = rows[0].length, ix = [];
   g.setAttribute('position', new THREE.Float32BufferAttribute(rows.flat(2), 3));
   for (let r = 0; r + 1 < rows.length; r++) for (let i = 0; i + 1 < n; i++) { const a = r * n + i, b = a + n; flip ? ix.push(a, b, a + 1, a + 1, b, b + 1) : ix.push(a, a + 1, b, a + 1, b + 1, b); }
@@ -15,12 +16,12 @@ function skin(rows, flip = false) {
 }
 // The nose seen from above, one row per height: [height, half width, how far forward]
 const NOSE = [[0.36, 0.5, -0.8], [0.46, 0.57, -0.94], [0.6, 0.61, -1.08], [0.76, 0.635, -1.17], [0.98, 0.645, -1.2], [1.12, 0.645, -1.18], [1.45, 0.635, -1.05], [1.74, 0.62, -0.92], [1.84, 0.6, -0.84]], BACK = -0.56;
-const pow = (v, e) => Math.sign(v) * Math.abs(v) ** e;
+export const pow = (v, e) => Math.sign(v) * Math.abs(v) ** e;
 function at(y, a, out = 0) { // a point on the nose: a = -1 (left edge) to 1 (right edge)
   let i = 0; while (i < NOSE.length - 2 && y > NOSE[i + 1][0]) i++; const p = NOSE[i], q = NOSE[i + 1], t = (y - p[0]) / (q[0] - p[0]), w = p[1] + (q[1] - p[1]) * t + out, f = p[2] + (q[2] - p[2]) * t - out, A = a * SIDE;
   return [pow(Math.sin(A), 0.62) * w, y, BACK + (f - BACK) * pow(Math.max(0, Math.cos(A)), 0.5)];
 }
-const span = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => a + ((b - a) * i) / n);
+export const span = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => a + ((b - a) * i) / n);
 const nose = (y0, y1, a0, a1, out, ny, na, inside = false) => skin(span(y0, y1, ny).map((y) => span(a0, a1, na).map((a) => at(y, a, out))), !inside);
 // The canvas roof, one row per place along the auto: [z, height of the top]
 const ROOF = [[-0.98, 1.77], [-0.95, 1.84], [-0.86, 1.9], [-0.6, 1.95], [-0.2, 1.955], [0.02, 1.94], [0.3, 1.965], [0.52, 1.945], [0.8, 1.96], [1.05, 1.935], [1.22, 1.89], [1.32, 1.82], [1.35, 1.75]];
@@ -64,7 +65,7 @@ function art(c) {
   { const [x, y, w, h, m] = box('upi'), q = rand(5); c.fillStyle = '#17181b'; c.fillRect(x, y, w, h); c.fillStyle = '#fff'; c.fillRect(x + 8, y + 8, w - 16, h - 16); c.fillStyle = '#4a4f55'; c.font = 'italic 700 34px "Barlow Condensed", sans-serif'; c.fillText('UPI', m, y + 42); c.fillStyle = '#111'; for (let i = 0; i < 13; i++) for (let j = 0; j < 13; j++) if (q() > 0.5) c.fillRect(x + 18 + i * 8, y + 54 + j * 8, 8, 8); for (const [i, j] of [[0, 0], [9, 0], [0, 9]]) { c.fillRect(x + 18 + i * 8, y + 54 + j * 8, 32, 32); c.fillStyle = '#fff'; c.fillRect(x + 23 + i * 8, y + 59 + j * 8, 22, 22); c.fillStyle = '#111'; c.fillRect(x + 28 + i * 8, y + 64 + j * 8, 12, 12); } c.fillStyle = '#1b62b8'; c.fillRect(x + 28, y + 172, w - 56, 8); } // a drawing, not a code that can be scanned
 }
 const uvs = (g, f) => { const p = g.attributes.position, a = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { const [u, v] = f(p.getX(i), p.getY(i), i); a[i * 2] = u / 1024; a[i * 2 + 1] = 1 - v / 1024; } g.setAttribute('uv', new THREE.BufferAttribute(a, 2)); return g; };
-const put = (g, x, y, z, rx = 0, ry = 0) => g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, 0, 'YXZ')), new THREE.Vector3(1, 1, 1)));
+export const put = (g, x, y, z, rx = 0, ry = 0) => g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, 0, 'YXZ')), new THREE.Vector3(1, 1, 1)));
 const card = (name, w, h, ...pos) => { const [x, y, W, T] = CELL[name]; return put(uvs(new THREE.PlaneGeometry(w, h), (a, b) => [x + (a / w + 0.5) * W, y + (0.5 - b / h) * T]), ...pos); };
 function paintings() {
   const all = [];
@@ -80,7 +81,7 @@ function paintings() {
 }
 
 // ---------- wheels: silver steel rims
-function wheel(r = 0.3, w = 0.17) {
+export function wheel(r = 0.3, w = 0.17) {
   const k = new Kit(), n = fine ? 28 : 18;
   k.on('rubber').add(new THREE.CylinderGeometry(r, r, w * 0.7, n), '#1b1b1d', 0, 0, 0, 0, 0, SIDE); for (const s of [-1, 1]) k.add(new THREE.TorusGeometry(r - 0.045, 0.045, fine ? 8 : 5, n), '#202022', s * w * 0.34, 0, 0, 0, SIDE);
   if (fine) for (let i = 0; i < 22; i++) { const a = (i / 22) * 6.2832; k.box(0, Math.cos(a) * r, Math.sin(a) * r, w * 0.72, 0.012, 0.035, '#0f0f11', a); }
@@ -110,7 +111,7 @@ function canopy(k) {
   for (const s of [-1, 1]) { k.on('rubber').rod([s * 0.655, 1.7, -0.6], [s * 0.655, 1.7, 1.28], 0.018, BLK).on('matt').rod([s * 0.62, 0.52, 0.02], [s * 0.63, 1.72, 0.02], 0.024, BLK, 0.024, 8).rod([s * 0.63, 1.0, 0.54], [s * 0.63, 1.72, 0.54], 0.018, BLK).box(s * 0.622, 1.05, 0.02, 0.07, 0.05, 0.07, '#2c2e32'); }
   if (fine) for (const [z, top] of [ROOF[5], ROOF[7]]) { const p = span(1, -1, 14).map((a) => [pow(Math.sin(a * SIDE), 0.6) * 0.635, 1.7 + (top - 1.735) * pow(Math.max(0, Math.cos(a * SIDE)), 0.45), z]); for (let i = 0; i < 14; i++) k.on('matt').rod(p[i], p[i + 1], 0.012, BLK, 0.012, 5); }
 }
-function seat(k, z, w, y, back) { // black covers with yellow piping
+export function seat(k, z, w, y, back) { // black covers with yellow piping
   const pad = (Y, Z, h, l, rx) => { const g = new THREE.CapsuleGeometry(0.5, 1, 3, fine ? 12 : 8); k.on('matt').add(g, SEAT, 0, Y, Z, rx, 0, SIDE, h, w / 2, l); }; k.on('matt').box(0, y - 0.02, z, w, 0.1, 0.4, SEAT); pad(y + 0.02, z, 0.13, 0.46, 0); k.box(0, y + 0.3, back, w - 0.04, 0.42, 0.07, SEAT, -0.1); pad(y + 0.5, back + 0.02, 0.12, 0.11, 0);
   k.on('cloth').rod([-w / 2 + 0.02, y + 0.06, z - 0.21], [w / 2 - 0.02, y + 0.06, z - 0.21], 0.009, '#e2a21a').rod([-w / 2 + 0.03, y + 0.53, back - 0.035], [w / 2 - 0.03, y + 0.53, back - 0.035], 0.009, '#e2a21a'); if (fine) for (const s of [-0.25, 0.25]) k.rod([s * w, y + 0.12, back - 0.045], [s * w, y + 0.5, back - 0.02], 0.006, '#151110');
 }

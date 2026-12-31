@@ -4,13 +4,14 @@ import { isMobile, isTV, Sharpness } from './device.js';
 import { grade, Mirror, rich, skyDome, U } from './look.js';
 import { bend, dressed, library, makeFine, mats, piece, PIECE } from './models.js';
 import { auto } from './auto.js';
+import { eRickshaw } from './erick.js';
 import { moveFocus, Pad } from './pad.js';
 import { LANE, POWERS, Run } from './run.js';
 import { Sound } from './sound.js';
 
 const $ = (id) => document.getElementById(id), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t;
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch { return {}; } };
-const save = { best: 0, far: 0, muted: false, ...read('auto-save') }, keep = () => { try { localStorage.setItem('auto-save', JSON.stringify(save)); } catch { /* storage is off */ } };
+const save = { ride: 'auto', best: 0, far: 0, muted: false, ...read('auto-save') }, keep = () => { try { localStorage.setItem('auto-save', JSON.stringify(save)); } catch { /* storage is off */ } };
 const HUB = /\/auto(\/(index\.html)?)?$/.test(location.pathname), toHub = () => { location.href = `../index.html${isTV ? '?tv' : ''}`; };
 const shared = read('mtb-save'), pad = new Pad(shared.pad, shared.feel), sound = new Sound(); sound.muted = save.muted;
 
@@ -31,10 +32,10 @@ const DAY = [['#4aa3e8', '#d8ecf2', '#fff4dc', 2.7, 2.1], ['#5a8fd0', '#ffd9a0',
 function light(s) { const q = s / 900, i = Math.floor(q) % 4, t = clamp((q % 1 - 0.7) / 0.3, 0, 1), A = DAY[i], B = DAY[(i + 1) % 4]; skyU.top.value.lerpColors(A[0], B[0], t); scene.fog.color.lerpColors(A[1], B[1], t); sun.color.lerpColors(A[2], B[2], t); sun.intensity = lerp(A[3], B[3], t); hemi.intensity = lerp(A[4], B[4], t);
   if (fine) { U.top.value.copy(skyU.top.value); U.low.value.copy(scene.fog.color); U.sunCol.value.copy(sun.color).multiplyScalar(sun.intensity * 1.05); U.amb.value.lerpColors(skyU.top.value, scene.fog.color, 0.5).multiplyScalar(hemi.intensity * 0.2); } }
 
-let lib, hero, pieces, coins, shades, bits; const free = {}, live = new Map(), dots = [];
+let lib, rides, hero, pieces, coins, shades, bits; const free = {}, live = new Map(), dots = [];
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3();
 function build() {
-  lib = library(); hero = auto(); scene.add(hero);
+  lib = library(); rides = { auto: auto(), erick: eRickshaw() }; hero = rides.auto; for (const k in rides) scene.add(rides[k]);
   pieces = Array.from({ length: 6 }, (_, i) => { const g = piece(i * 7 + 3); scene.add(g); return g; });
   const many = (geo, mat, n) => { const m = new THREE.InstancedMesh(geo, mat, n); m.count = 0; m.frustumCulled = false; scene.add(m); return m; };
   coins = many(lib.coin, mats.solid, 90); shades = many(new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2), mats.shade, 50); shades.renderOrder = 1; if (fine) shades.layers.set(1);
@@ -54,6 +55,9 @@ const HOW = isTV ? [['Left, right', 'Change lane'], ['A, OK, up', 'Jump potholes
 $('how').innerHTML = HOW.map(([a, b]) => `<li><b>${a}</b>${b}</li>`).join('');
 function menu() { run = new Run(1); run.build = () => { run.row += 1e6; }; hero.guest.visible = false; $('best').textContent = save.best ? `Best ₹${save.best}, ${Math.round(save.far)} m` : 'Pick up passengers, drop them at the red stop.'; go('menu'); }
 function start() { sound.start(); run = new Run((Math.random() * 1e9) | 0); hero.guest.visible = false; crash = 0; dots.length = 0; go('ride'); hint('Pick up at the green stop, drop at the red stop', 5); say('Go!'); }
+// Which vehicle to drive
+function choose(id) { save.ride = rides[id] ? id : 'auto'; hero = rides[save.ride]; for (const k in rides) { rides[k].visible = rides[k] === hero; rides[k].guest.visible = false; } sound.electric = save.ride === 'erick'; for (const b of $('rides').children) b.setAttribute('aria-checked', b.dataset.ride === save.ride); }
+for (const b of $('rides').children) b.onclick = () => { choose(b.dataset.ride); keep(); };
 const pause = () => { if (state !== 'ride') return; $('info').textContent = sharp.fps ? `Picture ${Math.round(sharp.ratio * Math.min(innerWidth, innerHeight))}p, ${Math.round(sharp.fps)} fps` : ''; go('pause'); }, resume = () => { sound.start(); go('ride'); };
 function say(t) { $('msg').textContent = t; msgT = 1.3; } function hint(t, s) { $('hint').textContent = t; $('hint').classList.add('on'); hintT = s; }
 function over() {
@@ -112,7 +116,7 @@ function draw(dt) {
   let b = 0; for (let i = dots.length - 1; i >= 0; i--) { const d = dots[i]; if ((d.t -= dt) <= 0) { dots.splice(i, 1); continue; } d.vy -= 14 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += (d.vz + run.v * 0.5) * dt; bits.setColorAt(b, d.c); bits.setMatrixAt(b++, M.compose(P.set(d.x, d.y, d.z), Q.identity(), S.setScalar(0.13 * Math.min(1, d.t * 3)))); } bits.count = b; if (b) { bits.instanceMatrix.needsUpdate = true; bits.instanceColor.needsUpdate = true; }
   // Camera
   const tall = cam.aspect < 0.8, f = tall ? 68 : 58; shake = Math.max(0, shake - dt * 2.5); look += (x - look) * Math.min(1, dt * 7);
-  if (state === 'menu') { const wide = !tall; cam.position.set(wide ? 2.9 : 2.95, wide ? 1.9 : 2.1, wide ? -4.6 : -5.6); cam.lookAt(wide ? 0.95 * cam.aspect : -0.1, wide ? 1 : -0.5, 0.2); if (wide) cam.position.x += Math.sin(performance.now() / 3000) * 0.25; bend.value.y = 0.0004; if (cam.fov !== 50) { cam.fov = 50; cam.updateProjectionMatrix(); } }
+  if (state === 'menu') { const wide = !tall; cam.position.set(wide ? 2.9 : 2.95, wide ? 1.9 : 2.1, wide ? -4.6 : -5.6); cam.lookAt(wide ? 0.95 * cam.aspect : -0.1, wide ? 1 : -1, 0.2); if (wide) cam.position.x += Math.sin(performance.now() / 3000) * 0.25; bend.value.y = 0.0004; if (cam.fov !== 50) { cam.fov = 50; cam.updateProjectionMatrix(); } }
   else { bend.value.y = 0.0011; cam.position.set(look * (tall ? 0.82 : 0.66) + Math.sin(t * 70) * shake * 0.12, (tall ? 4.9 : 3.8) + Math.sin(t * 83) * shake * 0.12, tall ? 8 : 6.3); cam.lookAt(look * 0.8, 1.1, -8); const w = f + run.v * 0.35; if (Math.abs(cam.fov - w) > 0.05) { cam.fov = w; cam.updateProjectionMatrix(); } }
   sky.position.copy(cam.position); if (fine) { U.time.value = run.t; U.travel.value = s; mirror.draw(renderer, scene, cam); } renderer.render(scene, cam);
 }
@@ -161,6 +165,6 @@ Promise.race([fonts, new Promise((r) => setTimeout(r, 2500))]).then(() => {
   // Send every model to the graphics chip now, not in the middle of a ride
   for (const k in lib) { const m = take(k, k.startsWith('zone') ? mats.zone : k === 'cart' ? mats.both : mats.solid); m.position.set(0, 0, -20); m.frustumCulled = false; } coins.count = shades.count = bits.count = 1; cam.position.set(0, 3, 6); cam.lookAt(0, 1, -10); renderer.render(scene, cam);
   for (const m of [...scene.children]) if (m.userData.key) { m.frustumCulled = true; (free[m.userData.key] ||= []); give(m); }
-  menu(); last = performance.now(); requestAnimationFrame(loop);
+  choose(save.ride); menu(); last = performance.now(); requestAnimationFrame(loop);
 });
 if (import.meta.env.DEV) window.__auto = { get run() { return run; }, set run(r) { run = r; }, get state() { return state; }, frame, renderer, start, scene, sharp, sky, U };
