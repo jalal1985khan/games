@@ -10,3 +10,5 @@ dist-*
 # Original pictures; the games use only the crops in mtb-cycle/src/story
 faces.png
 MTB Cycle Game Adventure-main-thumbnial.png
+# The character sheets of Appu and Appi; the game uses only the cuts in appu-appi/src/art
+appu-appi/art/*.jpg

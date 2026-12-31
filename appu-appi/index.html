@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f6fe8">
+<title>Appu Appi Kart</title>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="huds"></div>
+<canvas id="map" width="150" height="150" hidden></canvas>
+<button id="stop" aria-label="Pause" hidden><i></i><i></i></button>
+<main id="menu" class="sheet" hidden>
+  <img class="wave appu" alt="Appu waves"><img class="wave appi" alt="Appi waves">
+  <div class="mid">
+    <h1 aria-label="Appu Appi Kart Racing"><img class="logo1" alt=""><img class="logo2" alt=""><span>Kart Racing</span></h1>
+    <div class="go-row"><button class="go" id="one">1 player</button><button class="go pink" id="two">2 players</button></div>
+    <div class="row"><button class="mute"></button><button class="hub" hidden>All games</button></div>
+  </div>
+</main>
+<section id="setup" class="sheet" hidden><div class="card">
+  <div id="who" role="radiogroup" aria-label="Driver"><button role="radio" data-v="0"><i class="face"></i><b>Appu</b></button><button role="radio" data-v="1"><i class="face"></i><b>Appi</b></button></div>
+  <div id="join" hidden><div><i class="face"></i><b>Appu</b><span></span></div><div><i class="face"></i><b>Appi</b><span></span></div></div>
+  <div id="tracks" role="radiogroup" aria-label="Track"></div>
+  <div class="opts"><div id="level" class="pick" role="radiogroup" aria-label="Rivals"><button role="radio" data-v="easy">Easy</button><button role="radio" data-v="medium">Medium</button><button role="radio" data-v="hard">Hard</button></div><button id="help" role="switch"></button></div>
+  <div class="row"><button class="home">Back</button><button id="start" class="go">Race!</button></div>
+</div></section>
+<section id="pause" class="sheet" hidden><div class="card small">
+  <h2>Paused</h2><button id="resume" class="go">Resume</button>
+  <div class="row"><button class="again">Restart</button><button class="mute"></button><button class="home">Menu</button></div><p id="info"></p>
+</div></section>
+<section id="end" class="sheet" hidden><div class="card small">
+  <h2 id="e-title"></h2><p id="e-sub"></p><ol id="e-list"></ol>
+  <button id="next" class="go">Next track</button>
+  <div class="row"><button class="again">Again</button><button class="home">Menu</button></div>
+</div></section>
+<div id="load"><p>Getting the karts ready…</p></div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

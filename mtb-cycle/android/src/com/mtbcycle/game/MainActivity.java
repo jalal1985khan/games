@@ -34,9 +34,10 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
   @Override public void onInputDeviceAdded(int id) {}
   @Override public void onInputDeviceChanged(int id) {}
   @Override public void onInputDeviceRemoved(int id) {
+    sent = "";
+    web.evaluateJavascript("window.mtbGone && window.mtbGone(" + id + ")", null); // games for two people follow every controller
     if (id != activeDevice) return;
     activeDevice = -1;
-    sent = "";
     web.evaluateJavascript("window.mtbDisconnect && window.mtbDisconnect()", null);
   }
 
@@ -111,7 +112,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
       int h = i < e.getHistorySize() ? i : -1;
       StringBuilder b = new StringBuilder("mtbAxes(");
       for (int a : AXES) b.append(Math.round((h < 0 ? e.getAxisValue(a) : e.getHistoricalAxisValue(a, h)) * 20) / 20f).append(',');
-      b.append(Math.round(max(e, MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_BRAKE, h) * 10) / 10f).append(',').append(Math.round(max(e, MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS, h) * 10) / 10f).append(");");
+      b.append(Math.round(max(e, MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_BRAKE, h) * 10) / 10f).append(',').append(Math.round(max(e, MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS, h) * 10) / 10f).append(',').append(e.getDeviceId()).append(");"); // the device tells two players apart
       String s = b.toString(); if (!s.equals(sent)) { sent = s; js.append(s); }
     }
     if (js.length() > 0) web.evaluateJavascript("if(window.mtbAxes){" + js + "}", null);
@@ -125,7 +126,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     if (pad || KeyEvent.isGamepadButton(c)) activeDevice = e.getDeviceId();
     if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() > 0) return true;
     int id = c == KeyEvent.KEYCODE_UNKNOWN ? 1000 + e.getScanCode() : c;
-    web.evaluateJavascript("!!(window.mtbKey&&mtbKey(" + id + "," + (e.getAction() == KeyEvent.ACTION_DOWN) + "))", null);
+    web.evaluateJavascript("!!(window.mtbKey&&mtbKey(" + id + "," + (e.getAction() == KeyEvent.ACTION_DOWN) + "," + e.getDeviceId() + "))", null);
     return true;
   }
 

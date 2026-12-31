@@ -78,6 +78,19 @@
         "--strictPort"
       ],
       "port": 5178
+    },
+    {
+      "name": "kart",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "appu-appi",
+        "run",
+        "dev",
+        "--",
+        "--strictPort"
+      ],
+      "port": 5179
     }
   ]
 }
