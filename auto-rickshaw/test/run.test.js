@@ -59,3 +59,14 @@ test('a passenger pays at the right stop', () => {
   run.passenger.placed = run.put('drop', 0, run.s + 5, { len: 6, w: 2.2, h: 9, free: true }); for (let i = 0; i < 90; i++) run.step(DT);
   assert.equal(run.trips, 1); assert.equal(run.money, 30); assert.equal(run.passenger, null);
 });
+
+test('two players get the same road, whatever each of them does', () => {
+  const A = new Run(8, true), B = new Run(8, true), road = (r) => r.map((o) => `${o.kind} ${o.lane} ${Math.round(o.kind === 'bus' ? 0 : o.s)}`), a = [], b = [];
+  for (const [run, list] of [[A, a], [B, b]]) { const put = run.put.bind(run); run.put = (...m) => { const o = put(...m); if (!o.free) list.push({ ...o }); return o; }; }
+  for (let i = 0; i < 60 * 100; i++) { if (i % 40 === 0) A.steer(i % 80 ? 1 : -1); if (i % 25 === 0) A.horn(); A.step(DT); B.step(DT); }
+  const n = Math.min(a.length, b.length); assert.ok(n > 80); assert.deepEqual(road(a).slice(0, n), road(b).slice(0, n));
+});
+test('with two players a crash costs money, nobody drops out, and the time ends it', () => {
+  const run = new Run(1, true); run.build = () => { run.row += 50; }; run.step(DT); run.money = 25; for (let i = 0; i < 5; i++) { run.safe = 0; run.put('car', 0, run.s + 1); run.step(DT); }
+  assert.equal(run.money, 0); assert.equal(run.lives, 3); assert.equal(run.over, false); for (let i = 0; i < 121 * 60; i++) run.step(DT); assert.equal(run.over, true);
+});

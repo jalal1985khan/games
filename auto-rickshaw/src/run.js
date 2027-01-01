@@ -16,14 +16,18 @@ export const HORN = 42; // metres ahead in which a cow hears the horn
 
 const rng = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
+export const MATCH = 120, FINE = 10; // two players: seconds, and what a crash costs
+
 export class Run {
-  constructor(seed = 1) {
-    this.r = rng(seed); this.s = 0; this.v = 0; this.x = 0; this.lane = 0; this.y = 0; this.vy = 0; this.t = 0;
+  // duo: two people on the same road. Nobody drops out; after two minutes the one with more money wins.
+  constructor(seed = 1, duo = false) {
+    this.duo = duo; this.r = rng(seed); this.q = rng(seed + 77); // r makes the road, the same one for the same number; q does everything that depends on the driver
+    this.s = 0; this.v = 0; this.x = 0; this.lane = 0; this.y = 0; this.vy = 0; this.t = 0;
     this.lives = 3; this.money = 0; this.trips = 0; this.safe = 0; this.slow = 0; this.over = false; this.power = { magnet: 0, double: 0 }; this.shield = false;
     this.things = []; this.events = []; this.id = 0;
     this.row = 55; this.busLane = null; this.busUntil = 0; this.nextPower = 260; this.nextTrip = 130; this.passenger = null; this.horned = -1;
   }
-  pick(list) { return list[Math.floor(this.r() * list.length)]; }
+  pick(list, r = this.r) { return list[Math.floor(r() * list.length)]; }
   get top() { return Math.min(31, 14 + this.s / 150); }
   emit(type, o) { this.events.push({ type, ...o }); }
   put(kind, lane, s, more) { const o = { id: ++this.id, kind, lane, x: lane * LANE, s, y: 0, ...KINDS[kind], ...more }; this.things.push(o); return o; }
@@ -32,7 +36,7 @@ export class Run {
   build() {
     const s = this.row, far = s > this.busUntil, v = Math.min(31, 14 + s / 150), lanes = [-1, 0, 1];
     const n = !far ? 1 : s < 150 ? 1 : this.r() < Math.min(0.62, 0.2 + s / 3000) ? (s > 500 && this.r() < 0.35 ? 3 : 2) : 1;
-    const open = lanes.filter((l) => far || l !== this.busLane).sort(() => this.r() - 0.5), use = open.slice(0, n);
+    const open = lanes.filter((l) => far || l !== this.busLane).map((l) => [this.r(), l]).sort((a, b) => a[0] - b[0]).map((a) => a[1]), use = open.slice(0, n);
     const low = ['pothole', 'barrier', 'crates'], tall = ['cow', 'cart', 'car'], jump = n === 3 ? this.pick(use) : null;
     let bus = false;
     for (const l of use) {
@@ -45,9 +49,9 @@ export class Run {
     const side = way === 0 ? null : way;
     if (!this.waiting && !this.passenger && s > this.nextTrip && free.includes(side)) { this.waiting = this.put('pickup', side, s, { len: 5, w: 2.2, h: 9, free: true }); }
     else if (this.passenger && !this.passenger.placed && s > this.passenger.from + 170 && free.includes(side)) { this.passenger.placed = this.put('drop', side, s, { len: 6, w: 2.2, h: 9, free: true }); }
-    else if (s > this.nextPower && free.length) { this.put(this.pick(['magnet', 'double', 'shield']), way, s, { len: 1.2, w: 1.6, h: 2, y: 0.9, free: true, item: true }); this.nextPower = s + 240 + this.r() * 120; }
-    else if (this.r() < 0.8) {
-      const count = 5 + Math.floor(this.r() * 4), hop = !free.length;
+    else if (s > this.nextPower && free.length) { this.put(this.pick(['magnet', 'double', 'shield'], this.q), way, s, { len: 1.2, w: 1.6, h: 2, y: 0.9, free: true, item: true }); this.nextPower = s + 240 + this.q() * 120; }
+    else if (this.q() < 0.8) {
+      const count = 5 + Math.floor(this.q() * 4), hop = !free.length;
       for (let i = 0; i < count; i++) { const d = (i - (count - 1) / 2) * 1.9, h = hop ? Math.max(0, 1.35 - (d * d) / 26) : 0; this.put('coin', way, s + d, { len: 0.8, w: 1.2, h: 1.6, y: 0.75 + h, free: true, item: true, coin: true }); }
     }
     this.row = s + gap;
@@ -58,12 +62,12 @@ export class Run {
   horn() {
     if (this.over || this.t - this.horned < 0.25) return;
     this.horned = this.t; this.emit('horn');
-    for (const o of this.things) if (o.kind === 'cow' && !o.go && o.s > this.s && o.s - this.s < HORN && Math.abs(o.x - this.x) < LANE * 0.8) { o.go = o.lane || (this.r() < 0.5 ? -1 : 1); this.emit('moo', { o }); }
+    for (const o of this.things) if (o.kind === 'cow' && !o.go && o.s > this.s && o.s - this.s < HORN && Math.abs(o.x - this.x) < LANE * 0.8) { o.go = o.lane || (this.q() < 0.5 ? -1 : 1); this.emit('moo', { o }); }
   }
 
   step(dt) {
     if (this.over) { this.v = Math.max(0, this.v - 30 * dt); this.s += this.v * dt; return; }
-    this.t += dt; this.safe = Math.max(0, this.safe - dt); this.slow = Math.max(0, this.slow - dt);
+    this.t += dt; if (this.duo && this.t >= MATCH) { this.over = true; this.emit('over'); return; } this.safe = Math.max(0, this.safe - dt); this.slow = Math.max(0, this.slow - dt);
     for (const k in this.power) this.power[k] = Math.max(0, this.power[k] - dt);
     const want = this.top * (this.slow > 0 ? 0.55 : 1); this.v += (want - this.v) * Math.min(1, dt * 1.8);
     this.s += this.v * dt;
@@ -98,7 +102,7 @@ export class Run {
   hit(o) {
     this.safe = 2.2; o.gone = !o.v && o.kind !== 'pothole';
     if (this.shield) { this.shield = false; this.emit('saved', { o }); return; }
-    this.lives--; this.slow = 1.2; this.v *= 0.5; this.emit('crash', { o });
+    if (this.duo) this.money = Math.max(0, this.money - FINE); else this.lives--; this.slow = 1.2; this.v *= 0.5; this.emit('crash', { o });
     if (this.lives <= 0) { this.over = true; this.emit('over'); }
   }
   // How far the passenger still has to go, for the sign at the top

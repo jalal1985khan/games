@@ -1,5 +1,5 @@
 // Online play: two devices find each other with a code and then talk directly (WebRTC). The website only passes on the two connection texts.
-const VERSION = 1, API = (import.meta.env.VITE_API_BASE || '') + '/api/room'; // VERSION goes up when the messages change
+const API = (import.meta.env.VITE_API_BASE || '') + '/api/room';
 const wait = (ms) => new Promise((f) => setTimeout(f, ms));
 async function ask(data) {
   const stop = new AbortController(), t = setTimeout(() => stop.abort(), 12000);
@@ -8,9 +8,9 @@ async function ask(data) {
 }
 
 export class Link {
-  // on: { open(), lost(), message(m), state(m) }
-  constructor(on) {
-    this.on = on; this.up = this.dead = false; this.off = 0; this.rtt = 1e9; this.last = 0;
+  // on: { open(), lost(), message(m), state(m) }; version: tells games and message formats apart (Kart 1, Auto Rickshaw Rush 101), goes up when the messages change
+  constructor(on, version = 1) {
+    this.on = on; this.version = version; this.up = this.dead = false; this.off = 0; this.rtt = 1e9; this.last = 0;
     const pc = (this.pc = new RTCPeerConnection({ iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] }));
     this.sure = this.wire('sure', 1, {}); this.fast = this.wire('fast', 2, { ordered: false, maxRetransmits: 0 }); // events must arrive; positions may get lost
     pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') this.lose(); };
@@ -36,12 +36,12 @@ export class Link {
     const pc = this.pc; if (pc.iceGatheringState !== 'complete') await Promise.race([new Promise((f) => pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') f(); })), wait(3000)]); return pc.localDescription.sdp;
   }
   async host(show) {
-    await this.pc.setLocalDescription(await this.pc.createOffer()); const r = await ask({ a: 'make', v: VERSION, offer: await this.mine() }); this.room = r; if (this.dead) { this.forget(); return; } show(r.code);
+    await this.pc.setLocalDescription(await this.pc.createOffer()); const r = await ask({ a: 'make', v: this.version, offer: await this.mine() }); this.room = r; if (this.dead) { this.forget(); return; } show(r.code);
     let bad = 0; while (!this.dead) { await wait(1500); if (this.dead) return; let a; try { a = await ask({ a: 'wait', ...r }); bad = 0; } catch (e) { if (e.message === 'none' || ++bad > 5) throw e; continue; } if (a.answer) { this.room = null; await this.pc.setRemoteDescription({ type: 'answer', sdp: a.answer }); break; } }
     await this.soon();
   }
   async join(code) {
-    const { offer } = await ask({ a: 'join', v: VERSION, code }); await this.pc.setRemoteDescription({ type: 'offer', sdp: offer }); await this.pc.setLocalDescription(await this.pc.createAnswer());
+    const { offer } = await ask({ a: 'join', v: this.version, code }); await this.pc.setRemoteDescription({ type: 'offer', sdp: offer }); await this.pc.setLocalDescription(await this.pc.createAnswer());
     await ask({ a: 'answer', code, answer: await this.mine() }); await this.soon();
   }
   async soon() { for (let i = 0; i < 100 && !this.up && !this.dead; i++) await wait(250); if (this.failed || (!this.up && !this.dead)) { this.end(); throw new Error('blocked'); } }
