@@ -20,11 +20,13 @@ export function checkScore(b) {
 }
 
 let ready;
-function scores() {
+export async function database() {
   if (!process.env.MONGODB_URI) throw new Error('MONGODB_URI is not set');
+  return (await new MongoClient(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 6000, maxPoolSize: 5 }).connect()).db(process.env.MONGODB_DB || 'mtb-games');
+}
+function scores() {
   ready ||= (async () => {
-    const client = await new MongoClient(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 6000, maxPoolSize: 5 }).connect();
-    const c = client.db(process.env.MONGODB_DB || 'mtb-games').collection('scores');
+    const c = (await database()).collection('scores');
     await c.createIndex({ board: 1, player: 1 }, { unique: true }); await c.createIndex({ board: 1, time: 1 });
     return c;
   })().catch((e) => { ready = null; throw e; });
@@ -47,16 +49,16 @@ export async function saveScore({ board, player, name, time }) {
 }
 
 const hits = new Map(); // simple brake on floods, per server instance
-function tooMany(ip) {
+export function tooMany(ip, max = 60) {
   const now = Date.now(), h = hits.get(ip);
   if (hits.size > 5000) hits.clear();
   if (!h || now - h.t > 60000) { hits.set(ip, { t: now, n: 1 }); return false; }
-  return ++h.n > 60;
+  return ++h.n > max;
 }
-async function body(req) {
+export async function body(req, max = 2000) {
   if (req.body !== undefined) return typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
   let s = '';
-  for await (const part of req) { s += part; if (s.length > 2000) throw new SyntaxError('Too long'); }
+  for await (const part of req) { s += part; if (s.length > max) throw new SyntaxError('Too long'); }
   return JSON.parse(s);
 }
 const PLAYER = /^[a-f0-9]{32}$/;

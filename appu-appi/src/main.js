@@ -7,6 +7,7 @@ import { isMobile, isTV, Sharpness } from './device.js';
 import { CAST, MOODS, racer } from './cast.js';
 import { fine, makeMats, mats } from './kit.js';
 import { moveFocus, Pad } from './pad.js';
+import { Link } from './net.js';
 import { LAPS, Race } from './race.js';
 import { Sound } from './sound.js';
 import { mod, Track, TRACKS, turn } from './track.js';
@@ -51,11 +52,12 @@ async function place(i) { // builds the track unless it is there already
 
 // ---------- screens
 let state = 'load', two = false, views = [], last = 0, acc = 0, mapT = 0, streak = 0, streakT = 0, flash = 0;
-const SHEETS = ['menu', 'setup', 'pause', 'end'], padUsed = () => document.body.classList.contains('pad');
-function go(s) { state = s; for (const k of SHEETS) $(k).hidden = k !== s; const on = s === 'race' || s === 'pause'; $('huds').hidden = !on; $('map').hidden = !on; $('stop').hidden = s !== 'race' || isTV; sharp.reset(); if (s !== 'race') for (const i of [0, 1]) sound.engine(i, 0, false); if (SHEETS.includes(s) && (isTV || padUsed() || !isMobile)) ($(s).querySelector('.go:not(:disabled)') || $(s).querySelector('button')).focus(); else document.activeElement?.blur(); }
-async function menu() { two = false; slots = []; await place(save.track); race = new Race(track, { drivers: [], level: 'medium', seed: (Math.random() * 1e6) | 0, laps: Infinity }); race.t = 0; views = []; setViews([]); go('menu'); }
+const SHEETS = ['menu', 'net', 'setup', 'pause', 'end'], padUsed = () => document.body.classList.contains('pad');
+const first = (o) => { const l = [...o.querySelectorAll('button')].filter((b) => b.offsetParent && !b.disabled); return l.find((b) => b.classList.contains('go')) || l[0]; };
+function go(s) { state = s; for (const k of SHEETS) $(k).hidden = k !== s; const on = s === 'race' || s === 'pause'; $('huds').hidden = !on; $('map').hidden = !on; $('stop').hidden = s !== 'race' || isTV; sharp.reset(); if (s !== 'race') for (const i of [0, 1]) sound.engine(i, 0, false); if (SHEETS.includes(s) && (isTV || padUsed() || !isMobile)) first($(s))?.focus(); else document.activeElement?.blur(); }
+async function menu() { leave(); two = false; slots = []; await place(save.track); race = new Race(track, { drivers: [], level: 'medium', seed: (Math.random() * 1e6) | 0, laps: Infinity }); race.t = 0; views = []; setViews([]); go('menu'); }
 function setup(n) { two = n; slots = []; $('who').hidden = two; $('join').hidden = !two; marks(); go('setup'); if (two) $('tracks').children[save.track].focus(); }
-async function start() { const n = two ? [0, 1] : [save.who]; sound.start(); if ($('start').disabled) return; $('setup').hidden = true; await place(save.track); race = new Race(track, { drivers: n, level: save.level, help: save.help, seed: (Math.random() * 1e9) | 0 }); dots.length = 0; acc = 0; setViews(n); for (const g of racers) g.mood('happy'); go('race'); hud(1, true); }
+async function start() { if (net) { if (net.host && !net.busy) { const m = { track: save.track, level: save.level, who: save.who, seed: (Math.random() * 1e9) | 0, round: net.round + 1 }; link.say('start', m); begin(m); } return; } const n = two ? [0, 1] : [save.who]; sound.start(); if ($('start').disabled) return; $('setup').hidden = true; await place(save.track); race = new Race(track, { drivers: n, level: save.level, help: save.help, seed: (Math.random() * 1e9) | 0 }); dots.length = 0; acc = 0; setViews(n); for (const g of racers) g.mood('happy'); go('race'); hud(1, true); }
 function setViews(who) {
   views = who.map((w, i) => { const k = race.karts[w], c = cams[i]; c.h = k.h; c.y = k.y; c.kick = 0; const d = document.createElement('div'); d.className = 'hud'; d.innerHTML = '<div class="place"><b></b><small></small><span class="lap"></span><span class="coins"><i></i><b></b></span></div><div class="say" role="status"></div><div class="keys"></div><button class="item" tabindex="-1" aria-label="Use gift"></button>' + (two ? `<div class="name">${CAST[w].name}</div>` : ''); const q = (s) => d.querySelector(s); return { k, cam: c, d, was: {}, sayT: 0, keyT: 7, back: 0, n: q('.place b'), th: q('.place small'), lap: q('.lap'), coins: q('.coins b'), say: q('.say'), item: q('.item'), keys: q('.keys'), use: false, steer: 0 }; });
   $('huds').className = two ? 'two' : ''; $('huds').replaceChildren(...views.map((v) => v.d)); $('map').className = two ? 'mid' : ''; layout();
@@ -63,20 +65,52 @@ function setViews(who) {
 }
 function layout() { const n = Math.max(1, views.length), side = innerWidth > innerHeight; views.forEach((v, i) => { const w = side ? innerWidth / n : innerWidth, h = side ? innerHeight : innerHeight / n; v.box = [side ? i * w : 0, side ? 0 : i * h, w, h]; Object.assign(v.d.style, { left: v.box[0] + 'px', top: v.box[1] + 'px', width: w + 'px', height: h + 'px' }); }); }
 addEventListener('resize', resize);
-function pause() { if (state !== 'race') return; $('info').textContent = sharp.fps ? `Picture ${Math.round(sharp.ratio * Math.min(innerWidth, innerHeight))}p, ${Math.round(sharp.fps)} fps` : ''; go('pause'); }
+function pause() { if (state !== 'race') return; netMarks();  $('info').textContent = sharp.fps ? `Picture ${Math.round(sharp.ratio * Math.min(innerWidth, innerHeight))}p, ${Math.round(sharp.fps)} fps` : ''; go('pause'); }
 const resume = () => { sound.start(); go('race'); };
 const faceOf = (el, who, mood) => { if (who > 1) { el.style.backgroundImage = `url(${CAST[who].pic})`; el.style.backgroundSize = 'cover'; } else { el.style.backgroundImage = `url(${who ? facesB : facesA})`; el.style.backgroundPosition = `${MOODS.indexOf(mood) * 20}% 0`; } };
 function finish() {
-  const list = race.results(), mine = race.karts.filter((k) => k.player >= 0), top = list.find((k) => k.player >= 0), id = track.def.id; let rec = false;
+  const list = race.results(), mine = race.karts.filter((k) => k.player >= 0 && !k.net), top = list.find((k) => k.player >= 0 && !k.net), id = track.def.id; let rec = false;
   for (const k of mine) if (k.done && !(save.best[id] <= k.time)) { save.best[id] = k.time; rec = true; } keep();
   $('e-title').textContent = two ? `${CAST[top.who].name} wins!` : top.place === 1 ? 'You win!' : top.place === 2 ? 'So close!' : 'Good race!'; $('e-sub').textContent = rec ? `New best time on ${track.def.name}: ${clock(save.best[id])}` : top.place > 1 && !two ? 'Try again, you can do it!' : `Best on ${track.def.name}: ${clock(save.best[id])}`;
   $('e-list').replaceChildren(...list.map((k) => { const li = document.createElement('li'), f = document.createElement('i'); li.className = k.player >= 0 ? 'me' : ''; f.className = 'face'; faceOf(f, k.who, k.place === 1 ? 'excited' : k.place === 2 ? 'happy' : k.place === 3 ? 'wink' : 'sad'); li.innerHTML = `<span class="n">${k.place}</span><span>${CAST[k.who].name}</span><time>${k.done ? clock(k.time) : ''}</time>`; li.insertBefore(f, li.children[1]); return li; }));
-  sound.play(top.place === 1 || two ? 'win' : 'end'); marks(); go('end');
+  sound.play(top.place === 1 || two ? 'win' : 'end'); marks(); netMarks(); go('end');
+}
+
+// ---------- online: two devices, one race. Each one drives its own kart; the one that made the room also drives the rivals.
+let link = null, net = null, typed = ''; // net: { host, round, at, busy }
+const ERR = { none: 'No room with this code. Check the number.', full: 'Two players are already in this room.', version: 'Update the game on both devices first.', server: 'No internet, or the game server is busy.', blocked: 'Could not connect. Try again, or use the same Wi-Fi on both devices.' };
+function leave() { link?.end(); link = net = null; $('with').hidden = true; }
+function page(p, title, text) { $('net').dataset.page = p; all('#net [data-page]').forEach((e) => { e.hidden = e.dataset.page !== p; }); $('n-title').textContent = title; $('n-text').textContent = text; if (state !== 'net') go('net'); else if (isTV || padUsed() || !isMobile) first($('net'))?.focus(); }
+const online = (text = 'Two TVs, phones or computers, one race.') => { leave(); page('pick', 'Play online', text); };
+const show = () => all('#n-digits b').forEach((e, i) => { e.textContent = typed[i] || ''; });
+function connect(job) { leave(); const l = (link = new Link({ open: () => link === l && opened(), lost: () => link === l && lost(), message: (m) => link === l && heard(m), state: (m) => link === l && race?.out && m[0] === net?.round && race.hear(m.slice(1)) })); job(l).catch((e) => { if (link === l) online(ERR[e.message] || ERR.server); }); return l; }
+function makeRoom() { connect((l) => l.host((code) => { if (link === l) { $('n-code').textContent = code; $('n-text').textContent = 'On the other device: Appu Appi Kart, Online, Enter a code.'; } })).host1 = true; $('n-code').textContent = ''; page('room', 'Your room', 'Making a room…'); }
+function enter() { typed = ''; show(); page('code', 'Enter the code', 'The other device shows four numbers.'); }
+function digit(d) { if (state !== 'net' || $('net').dataset.page !== 'code') return false; sound.play('tap'); typed = d < 0 ? typed.slice(0, -1) : (typed + d).slice(0, 4); show(); if (typed.length === 4) { const c = typed; connect((l) => l.join(c)); page('note', 'Connecting…', `Room ${c}`); } return true; }
+function opened() { net = { host: !!link.host1, round: 0, at: null, busy: false }; sound.play('gift'); if (net.host) { setup(false); $('with').hidden = false; } else page('note', 'Connected!', 'The other player is choosing the track.'); }
+function lost() {
+  link = net = null; $('with').hidden = true; netMarks('The other player left.');
+  if ((state === 'race' || state === 'pause') && race?.out) { race.alone(); acc = 0; if (views[0]) tell(views[0], 'Friend left'); } else if (state === 'net' || state === 'setup') online('The other player left.');
+}
+function netMarks(text = '') { const guest = net && !net.host; $('p-title').textContent = net ? 'The race goes on!' : 'Paused'; $('pause').querySelector('.again').hidden = !!net; $('next').hidden = $('end').querySelector('.again').hidden = !!guest; $('e-net').textContent = guest ? 'The other player chooses the next race.' : text; $('e-net').hidden = !$('e-net').textContent; }
+async function begin(m) { // both load the track; the race starts when both are ready
+  if (!TRACKS[m.track] || (m.who !== 0 && m.who !== 1)) return; const n = net, l = link, who = [m.who, 1 - m.who]; Object.assign(n, { busy: true, round: m.round, at: null, sendT: 0, here: false, there: false }); l.patience = 20000;
+  sound.start(); for (const k of SHEETS) $(k).hidden = true; state = 'wait'; await place(m.track); if (net !== n) { if (state === 'wait') online('The other player left.'); return; }
+  const me = n.host ? 0 : 1; race = new Race(track, { drivers: who, level: m.level, help: save.help, seed: m.seed, remote: n.host ? [who[1]] : [who[0], 2, 3] }); dots.length = 0; acc = 0; setViews([who[me]]); for (const g of racers) g.mood('happy'); go('race'); hud(1, true); tell(views[0], 'Get ready!'); n.here = true; if (n.host) bothReady(); else l.say('ready', n.round);
+}
+function bothReady() { if (!net.here || !net.there) return; net.busy = false; link.patience = 7000; net.at = performance.now() + 400; link.say('go', net.at); }
+function heard([type, a, ...more]) {
+  if (type === 'start' && !net.host) begin(a); else if (type === 'ready' && net.host && a === net.round) { net.there = true; bothReady(); }
+  else if (type === 'go' && !net.host && net.here) { net.busy = false; link.patience = 7000; net.at = a - link.off; } else if (type === 'e' && a === net.round && race?.out) race.told(more);
+}
+function pace(dt) { // online the race follows the clock, so that it runs equally on both devices
+  if (net.at === null) { acc = 0; return; } const gap = (performance.now() - net.at) / 1000 - 3.6 - race.t; if (gap > 1.2 && race.t > 0) { race.t += gap; acc = 0; } else acc = clamp(gap, 0, 0.25);
+  if ((net.sendT -= dt) <= 0 && race.t > 0) { net.sendT = 0.045; link.move([net.round, ...race.state()]); }
 }
 
 // Everything that shows a choice
 function marks() {
-  const tick = (id, v) => all(`#${id} [role=radio]`).forEach((b) => b.setAttribute('aria-checked', String(b.dataset.v === String(v)))); tick('who', save.who); tick('tracks', save.track); tick('level', save.level); $('help').textContent = `Steering help: ${save.help ? 'on' : 'off'}`; $('help').setAttribute('aria-checked', String(save.help));
+  const tick = (id, v) => all(`#${id} [role=radio]`).forEach((b) => b.setAttribute('aria-checked', String(b.dataset.v === String(v)))); tick('who', save.who); tick('tracks', save.track); tick('level', save.level); $('help').textContent = `Steering help: ${save.help ? 'on' : 'off'}`; $('with').textContent = `Connected! Your friend drives ${CAST[1 - save.who].name}.`; $('help').setAttribute('aria-checked', String(save.help));
   all('.mute').forEach((b) => { b.textContent = save.muted ? 'Sound off' : 'Sound on'; }); all('#tracks small').forEach((e, i) => { const t = save.best[TRACKS[i].id]; e.textContent = t ? `Best ${clock(t)}` : ''; });
   [...$('join').children].forEach((e, i) => { e.className = slots[i] !== undefined ? 'in' : ''; e.lastChild.textContent = slots[i] !== undefined ? 'Ready!' : slots.length === i ? (isTV ? 'Press A on your controller' : 'Press A, Enter or Space') : ''; }); $('start').disabled = two && slots.length < 2;
 }
@@ -85,7 +119,8 @@ let mapAt, mapBase; function drawMap() { mapBase = document.createElement('canva
 TRACKS.forEach((t, i) => { const b = document.createElement('button'), c = document.createElement('canvas'), h = THEME[t.id]; b.setAttribute('role', 'radio'); b.dataset.v = i; c.width = c.height = 160; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 160); g.addColorStop(0, h.ground[2]); g.addColorStop(1, h.ground[1]); x.fillStyle = g; x.fillRect(0, 0, 160, 160); drawTrack(x, new Track(t), 160, 13, h.road, h.kerb[0]); b.append(c, t.name, document.createElement('small')); $('tracks').append(b); });
 for (const id of ['who', 'tracks', 'level']) all(`#${id} button`).forEach((b) => { b.onclick = () => { save[id === 'tracks' ? 'track' : id] = id === 'level' ? b.dataset.v : +b.dataset.v; keep(); marks(); sound.start(); sound.play('tap'); }; });
 $('help').onclick = () => { save.help = !save.help; keep(); marks(); }; all('.mute').forEach((b) => { b.onclick = () => { save.muted = !save.muted; keep(); sound.start(); sound.mute(save.muted); marks(); }; });
-$('one').onclick = () => { sound.start(); setup(false); }; $('two').onclick = () => { sound.start(); setup(true); }; $('start').onclick = start; $('resume').onclick = resume; $('stop').onclick = pause; all('.again').forEach((b) => { b.onclick = start; }); $('next').onclick = () => { save.track = (save.track + 1) % TRACKS.length; keep(); marks(); start(); }; all('.home').forEach((b) => { b.onclick = menu; }); all('.hub').forEach((b) => { b.hidden = !HUB; b.onclick = toHub; });
+$('one').onclick = () => { sound.start(); setup(false); }; $('two').onclick = () => { sound.start(); setup(true); }; $('online').onclick = () => { sound.start(); online(); }; $('online').hidden = !window.RTCPeerConnection; $('make').onclick = makeRoom; $('enter').onclick = enter; $('n-back').onclick = () => back(); $('start').onclick = start; $('resume').onclick = resume; $('stop').onclick = pause; all('.again').forEach((b) => { b.onclick = start; }); $('next').onclick = () => { save.track = (save.track + 1) % TRACKS.length; keep(); marks(); start(); }; all('.home').forEach((b) => { b.onclick = menu; }); all('.hub').forEach((b) => { b.hidden = !HUB; b.onclick = toHub; });
+[1, 2, 3, 4, 5, 6, 7, 8, 9, 0, -1].forEach((d) => { const b = document.createElement('button'); b.textContent = d < 0 ? 'Delete' : d; if (d < 0) b.className = 'del'; b.onclick = () => digit(d); $('n-keys').append(b); });
 all('.wave.appu').forEach((e) => { e.src = waveA; }); all('.wave.appi').forEach((e) => { e.src = waveB; }); $('menu').querySelector('.logo1').src = logoA; $('menu').querySelector('.logo2').src = logoB; for (const id of ['who', 'join']) all(`#${id} .face`).forEach((e, i) => faceOf(e, i, 'happy'));
 
 // ---------- what happens in the race
@@ -141,10 +176,10 @@ function draw(dt) {
 }
 const STEP = 1 / 120;
 function frame(dt) {
-  if (state === 'load' || !race) return; const live = state === 'race' || race.demo;
-  if (live) { const inp = state === 'race' ? drive(dt) : []; acc += dt; while (acc >= STEP) { acc -= STEP; race.step(STEP, inp); for (const i of inp) i.use = false; } events(); streakT -= dt; }
-  if (state === 'race') { hud(dt); views.forEach((v, i) => sound.engine(i, Math.abs(v.k.v), !v.k.done, v.k.boost)); if (race.over) finish(); }
-  sound.music(state !== 'pause', state === 'race' && views.some((v) => v.k.lap === LAPS - 1 && !v.k.done) ? 1.15 : 1); draw(state === 'pause' ? 0 : dt);
+  if (state === 'load' || !race) return; const open = net && race.out && state === 'pause', live = state === 'race' || race.demo || open; // online the race goes on behind the pause screen
+  if (live) { const inp = state === 'race' ? drive(dt) : []; if (net && race.out) pace(dt); else acc += dt; while (acc >= STEP) { acc -= STEP; race.step(STEP, inp); for (const i of inp) i.use = false; } if (race.out?.length) for (const m of race.out.splice(0)) link?.say('e', net.round, ...m); events(); streakT -= dt; }
+  if (state === 'race') { hud(dt); views.forEach((v, i) => sound.engine(i, Math.abs(v.k.v), !v.k.done, v.k.boost)); } if ((state === 'race' || open) && race.over) finish();
+  sound.music(state !== 'pause', state === 'race' && views.some((v) => v.k.lap === LAPS - 1 && !v.k.done) ? 1.15 : 1); draw(state === 'pause' && !open ? 0 : dt);
 }
 function loop(now) { requestAnimationFrame(loop); const raw = (now - last) / 1000; last = now; input(); if (state === 'race') sharp.sample(raw); frame(Math.min(raw, 0.1)); }
 
@@ -152,14 +187,14 @@ function loop(now) { requestAnimationFrame(loop); const raw = (now - last) / 100
 const pads = new Map(); let slots = []; // slots: which pad drives for each person when two play
 const padOf = (id, index) => { let p = pads.get(id); if (!p) pads.set(id, (p = new Pad(typeof id === 'string' && id[0] === 'k' ? {} : shared.pad, shared.feel, index))); return p; };
 const KEYS = { ArrowLeft: ['ka', 'b14'], ArrowRight: ['ka', 'b15'], ArrowUp: ['ka', 'b12'], ArrowDown: ['ka', 'b13'], Enter: ['ka', 'b0'], ShiftRight: ['ka', 'b0'], Slash: ['ka', 'b0'], KeyA: ['kb', 'b14'], KeyD: ['kb', 'b15'], KeyW: ['kb', 'b12'], KeyS: ['kb', 'b13'], Space: ['kb', 'b0'], KeyE: ['kb', 'b0'], KeyP: ['ka', 'b9'], Escape: ['ka', 'esc'] };
-addEventListener('keydown', (e) => { const k = KEYS[e.code]; if (!k || e.ctrlKey || e.metaKey) return; e.preventDefault(); if (e.repeat) return; sound.start(); if (k[1] === 'esc') back(); else padOf(k[0]).feed(k[1], true); }); addEventListener('keyup', (e) => { const k = KEYS[e.code]; if (k) padOf(k[0]).feed(k[1], false); });
+addEventListener('keydown', (e) => { const n = /^(?:Digit|Numpad)(\d)$/.exec(e.code); if (n ? digit(+n[1]) : e.code === 'Backspace' && digit(-1)) { e.preventDefault(); return; } const k = KEYS[e.code]; if (!k || e.ctrlKey || e.metaKey) return; e.preventDefault(); if (e.repeat) return; sound.start(); if (k[1] === 'esc') back(); else padOf(k[0]).feed(k[1], true); }); addEventListener('keyup', (e) => { const k = KEYS[e.code]; if (k) padOf(k[0]).feed(k[1], false); });
 const fingers = new Map(), view = $('view'); // a finger on the left half steers left, on the right half right; both together brake
 view.addEventListener('pointerdown', (e) => { sound.start(); fingers.set(e.pointerId, e.clientX); }); view.addEventListener('pointermove', (e) => { if (fingers.has(e.pointerId)) fingers.set(e.pointerId, e.clientX); }); for (const t of ['pointerup', 'pointercancel']) addEventListener(t, (e) => fingers.delete(e.pointerId));
 function drive(dt) {
-  const list = [...pads.entries()]; return views.map((v, i) => { const mine = two ? list.filter(([id]) => id === slots[i]) : list; let steer = 0, brake = false, use = v.use; v.use = false; for (const [, p] of mine) { if (Math.abs(p.steer) > Math.abs(steer)) steer = -p.steer; brake ||= p.brake; use ||= p.hit.jump; }
-    if (!two && fingers.size) { let l = false, r = false; for (const x of fingers.values()) x < innerWidth / 2 ? (l = true) : (r = true); if (l && r) brake = true; else steer = l ? -1 : 1; } return { steer, brake, use }; });
+  const list = [...pads.entries()], out = [{}, {}]; views.forEach((v, i) => { const mine = two ? list.filter(([id]) => id === slots[i]) : list; let steer = 0, brake = false, use = v.use; v.use = false; for (const [, p] of mine) { if (Math.abs(p.steer) > Math.abs(steer)) steer = -p.steer; brake ||= p.brake; use ||= p.hit.jump; }
+    if (!two && fingers.size) { let l = false, r = false; for (const x of fingers.values()) x < innerWidth / 2 ? (l = true) : (r = true); if (l && r) brake = true; else steer = l ? -1 : 1; } out[v.k.player] = { steer, brake, use }; }); return out;
 }
-function back() { if (state === 'race') pause(); else if (state === 'pause') resume(); else if (state === 'setup' || state === 'end') menu(); else if (state === 'menu' && HUB) toHub(); else return false; return true; }
+function back() { if (state === 'net') { if (['room', 'code'].includes($('net').dataset.page)) online(); else menu(); } else if (state === 'race') pause(); else if (state === 'pause') resume(); else if (state === 'setup' || state === 'end') menu(); else if (state === 'menu' && HUB) toHub(); else return false; return true; }
 function input() {
   if (location.hostname !== 'appassets.androidplatform.net') { let web = []; try { web = [...(navigator.getGamepads?.() || [])].filter((p) => p && p.connected); } catch { /* blocked by the browser */ } for (const p of web) padOf('w' + p.index, p.index); }
   if ($('two').hidden && [...pads.keys()].filter((id) => id !== 'ka' && id !== 'kb').length > 1) $('two').hidden = false; // two controllers on a phone
@@ -167,13 +202,13 @@ function input() {
     p.read(); const h = p.hit; if (p.used) document.body.classList.add('pad'); if (p.used && state === 'race' && two && !slots.includes(id)) { const i = slots.findIndex((q) => !pads.has(q)); if (i >= 0) slots[i] = id; } // a controller that came back takes its place again
     if (state === 'race') { if (h.pause) { pause(); return; } continue; } const o = SHEETS.includes(state) && $(state); if (!o || !$('load').hidden) continue;
     if (state === 'setup' && two && h.ok && !slots.includes(id) && slots.length < 2) { slots.push(id); sound.start(); sound.play('gift'); marks(); if (slots.length === 2) $('start').focus(); continue; }
-    for (const d of ['left', 'right', 'up', 'down']) if (h[d]) moveFocus(o, d); if (h.ok) { const a = document.activeElement; sound.start(); if (o.contains(a)) a.click(); else o.querySelector('.go').focus(); return; } if (h.back && id[0] !== 'k') { back(); return; } if (h.pause && state === 'pause') { resume(); return; }
+    for (const d of ['left', 'right', 'up', 'down']) if (h[d]) moveFocus(o, d); if (h.ok) { const a = document.activeElement; sound.start(); if (o.contains(a)) a.click(); else first(o)?.focus(); return; } if (h.back && id[0] !== 'k') { back(); return; } if (h.pause && state === 'pause') { resume(); return; }
   }
 }
 window.mtbKey = (c, down, dev = 'n') => { padOf(dev).feed('k' + c, down); return true; }; window.mtbAxes = (...v) => padOf(v[8] ?? 'n').nativeAxes(v.slice(0, 8)); window.mtbBack = back;
 const gone = (id) => { if (!pads.delete(id)) return; if (state === 'race' && (!two || slots.includes(id))) pause(); if (state === 'setup' && slots.includes(id)) { slots = slots.filter((q) => q !== id); marks(); } }; window.mtbGone = gone; window.mtbDisconnect = () => gone('n'); addEventListener('gamepaddisconnected', (e) => gone('w' + e.gamepad.index));
 document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); sound.ctx?.suspend(); } else if (sound.ctx) sound.ctx.resume(); });
-addEventListener('contextmenu', (e) => e.preventDefault());
+addEventListener('pagehide', leave); addEventListener('contextmenu', (e) => e.preventDefault());
 
 (async () => { if (isMobile) $('two').hidden = true; await Promise.race([Promise.all(['600', '800'].map((w) => document.fonts.load(`${w} 40px "Baloo 2"`))), new Promise((f) => setTimeout(f, 1500))]); await pause2(); build(); resize(); marks(); await menu(); $('load').hidden = true; requestAnimationFrame((t) => { last = t; loop(t); }); })();
-if (import.meta.env.DEV) window.__kart = { get race() { return race; }, get state() { return state; }, frame, start, finish, save, slots: () => slots, renderer, get track() { return track; } };
+if (import.meta.env.DEV) window.__kart = { get race() { return race; }, get state() { return state; }, get net() { return net; }, get link() { return link; }, frame, start, finish, save, slots: () => slots, renderer, get track() { return track; } };
